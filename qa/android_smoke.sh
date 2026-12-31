@@ -15,7 +15,7 @@ if [[ ! -s "$ANDROID_AVD_HOME/narek.ini" ]]; then
 fi
 emulator -list-avds | grep -Fx narek
 sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-emulator -avd narek -no-window -no-boot-anim -no-snapshot -noaudio -gpu swiftshader -memory 3072 -cores 2 > build/emulator.log 2>&1 &
+emulator -avd narek -no-window -no-boot-anim -no-snapshot -noaudio -gpu lavapipe -memory 3072 -cores 2 > build/emulator.log 2>&1 &
 emulator_pid=$!
 function cleanup() {
   tail -20 build/emulator.log
@@ -31,19 +31,27 @@ done
 timeout 160 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
 adb shell input keyevent 82
 adb shell wm dismiss-keyguard
-adb shell wm size 720x1280
+# Suppress Android's first-run immersive tutorial, which intercepts the pedals.
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell wm density 200
+adb shell wm size 540x960
 adb install -r build/Game-of-Narek.apk
 pkg=com.countrzy.gameofnarek
 activity=$(adb shell cmd package resolve-activity --brief "$pkg" | tail -1 | tr -d '\r')
 adb shell am start -W -n "$activity"
 timeout 90 bash -c 'until adb logcat -d | grep -F "NAREK_READY"; do sleep 2; done'
-sleep 4
+sleep 12
 adb exec-out screencap -p > build/android-start.png
-adb shell input swipe 1180 605 1180 605 4800
-sleep 1
+adb shell input swipe 880 455 880 455 8500 &
+gas_pid=$!
+sleep 6
 adb exec-out screencap -p > build/android-drive.png
-adb shell input swipe 1052 634 1052 634 4200
+wait "$gas_pid"
+adb shell input swipe 789 474 789 474 6200 &
+brake_pid=$!
+sleep 3
 adb exec-out screencap -p > build/android-brake.png
+wait "$brake_pid"
 adb shell pidof "$pkg"
 adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.log
 grep -F NAREK_MOVING build/android.log
