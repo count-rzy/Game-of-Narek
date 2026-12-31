@@ -19,21 +19,7 @@ emulator -avd narek -no-window -no-boot-anim -no-snapshot -noaudio -gpu lavapipe
 emulator_pid=$!
 function cleanup() {
   tail -20 build/emulator.log
-  timeout 8 # A real rear-end collision: hold throttle in the starting lane and observe the
-# staged animation before the results. The previous wallet must survive.
-adb shell input swipe 880 455 880 455 28000 &
-crash_gas_pid=$!
-timeout 45 bash -c 'until adb logcat -d -s godot:V | grep -F "NAREK_CRASH_BEGIN"; do sleep 0.2; done'
-adb exec-out screencap -p > build/android-crash-impact.png
-sleep 0.35
-adb exec-out screencap -p > build/android-crash-slide.png
-wait_for_log NAREK_CRASH_COMPLETE 30
-wait "$crash_gas_pid"
-sleep 1
-adb exec-out screencap -p > build/android-crash-result.png
-test "$(read_state NAREK_CRASH_COMPLETE)" = "$expected 0"
-echo "ANDROID_CRASH_OK"
-adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.log || true
+  timeout 8 adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.log || true
   tail -80 build/android.log
   kill "$emulator_pid" || true
 }
@@ -133,6 +119,20 @@ adb shell input tap 521 492
 wait_for_log "NAREK_ROAD_VISIBLE blue" 150
 sleep 2
 adb exec-out screencap -p > build/android-painted.png
+# A real rear-end collision: hold throttle in the starting lane and observe the
+# staged animation before the results. The previous wallet must survive.
+adb shell input swipe 880 455 880 455 55000 &
+crash_gas_pid=$!
+timeout 90 bash -c 'until adb logcat -d -s godot:V | grep -F "NAREK_CRASH_BEGIN"; do sleep 0.2; done'
+adb exec-out screencap -p > build/android-crash-impact.png
+sleep 0.35
+adb exec-out screencap -p > build/android-crash-slide.png
+wait_for_log NAREK_CRASH_COMPLETE 30
+wait "$crash_gas_pid"
+sleep 1
+adb exec-out screencap -p > build/android-crash-result.png
+test "$(read_state NAREK_CRASH_COMPLETE)" = "$expected 0"
+echo "ANDROID_CRASH_OK"
 adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.log
 grep -F NAREK_MOVING build/android.log
 grep -F NAREK_STEERING build/android.log
