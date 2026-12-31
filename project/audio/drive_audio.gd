@@ -1,10 +1,11 @@
 extends Node
-## Original lightweight, offline car audio. Physics supplies RPM, load and surface
+## Lightweight, offline car audio. Physics supplies RPM, load and surface
 ## information; the mixer never changes motion, economy, input or saved profiles.
 const Motion = preload("../driving/motion.gd")
 const Ledger = preload("../economy/ledger.gd")
 const LOOPS := {
-	"engine": preload("engine.wav"), "road": preload("road.wav"),
+	"engine": preload("engine.wav"), "engine_idle": preload("engine_idle.wav"),
+	"road": preload("road.wav"),
 	"wind": preload("wind.wav"), "gravel": preload("gravel.wav"),
 	"skid": preload("skid.wav"), "garage": preload("garage.wav")
 }
@@ -82,7 +83,7 @@ func new_drive(m: Motion, l: Ledger) -> void:
 	previous_passes = l.passes
 	rpm = 950.0
 	set_mode("drive")
-	effect("start", -12.0)
+	effect("start", -17.0)
 
 
 func effect(name: String, db := -16.0, pitch := 1.0) -> void:
@@ -117,25 +118,29 @@ func update_drive(dt: float, m: Motion, l: Ledger) -> void:
 	if mode != "drive" or backgrounded:
 		return
 	var velocity := clampf(m.speed/52.0,0.0,1.0)
-	var target_rpm := maxf(900.0, 850.0 + 4850.0*m.revs + 300.0*m.throttle)
+	var target_rpm := maxf(900.0, 850.0 + 4200.0*m.revs + 160.0*m.throttle)
 	if m.shift_time > 0.0:
 		target_rpm *= 0.79
-	rpm = lerpf(rpm,target_rpm,1.0-exp(-dt*12.0))
-	_mix("engine", -19.0 + 8.0*m.throttle + 2.0*velocity - (5.0 if m.shift_time > 0 else 0.0), rpm/1500.0, dt)
-	_mix("road", _level(smoothstep(0.0,0.8,velocity),-19.0),0.65+velocity*0.85,dt)
-	_mix("wind", _level(pow(velocity,1.65),-17.0),0.72+velocity*0.65,dt)
+	rpm = lerpf(rpm,target_rpm,1.0-exp(-dt*6.5))
+	# Real idle and exhaust recordings crossfade rather than one pitched oscillator.
+	var load := smoothstep(1.2,13.0,m.speed)*(0.65+0.35*m.throttle)
+	var motor_gain := -20.0 + 3.0*m.throttle - (3.0 if m.shift_time > 0 else 0.0)
+	_mix("engine_idle", _level(sqrt(1.0-load),motor_gain),lerpf(0.97,1.08,smoothstep(900.0,3800.0,rpm)),dt)
+	_mix("engine", _level(sqrt(load),motor_gain),lerpf(0.94,1.13,clampf((rpm-900.0)/4200.0,0.0,1.0)),dt)
+	_mix("road", _level(smoothstep(0.0,0.65,velocity),-22.0),1.0,dt)
+	_mix("wind", _level(pow(velocity,1.8),-34.0),1.0,dt)
 	var gravel := m.shoulder*clampf(m.speed/12.0,0.0,1.0)
-	_mix("gravel",_level(gravel,-16.0),0.65+velocity*0.7,dt)
+	_mix("gravel",_level(gravel,-20.0),0.65+velocity*0.7,dt)
 	var slip := absf(m.lateral+sin(m.heading)*m.speed)
 	var squeal := clampf(slip/5.5,0.0,1.0)*smoothstep(0.16,0.6,velocity)
 	squeal = maxf(squeal,0.42*m.brake_pressure*smoothstep(0.37,0.9,velocity))
-	_mix("skid",_level(squeal*(1.0-m.shoulder),-17.0),0.8+velocity*0.24,dt)
+	_mix("skid",_level(squeal*(1.0-m.shoulder),-24.0),0.8+velocity*0.24,dt)
 	if m.gear != previous_gear:
-		effect("shift",-18.0,1.05 if m.gear > previous_gear else 0.87)
+		effect("shift",-24.0,1.05 if m.gear > previous_gear else 0.87)
 	previous_gear = m.gear
 	if l.hits > previous_hits:
 		effect("impact",lerpf(-16.0,-5.0,clampf(float(l.last_damage)/75.0,0.0,1.0)),1.08 if l.last_damage < 20 else 0.82)
 	previous_hits = l.hits
 	if l.passes > previous_passes:
-		effect("pass",-16.0,0.95+velocity*0.2)
+		effect("pass",-21.0,0.95+velocity*0.2)
 	previous_passes = l.passes

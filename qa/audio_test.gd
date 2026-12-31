@@ -25,7 +25,7 @@ func run() -> void:
 	check(mixer.mode=="garage" and mixer._voice("garage").playing and not mixer._voice("engine").playing,"garage only")
 	for name in mixer.loops:
 		var stream: AudioStreamWAV = mixer._voice(name).stream
-		check(stream.loop_mode==AudioStreamWAV.LOOP_FORWARD and stream.loop_end>0 and stream.get_length()>1,"loop "+name)
+		check(stream.loop_mode==AudioStreamWAV.LOOP_FORWARD and stream.loop_end>0 and stream.get_length()>0.5,"loop "+name)
 	for name in mixer.voices:
 		check(mixer.voices[name].stream.get_length()>0,"effect "+name)
 	game.shop._activate("tab/1")
@@ -37,8 +37,10 @@ func run() -> void:
 	var idle: float = mixer._voice("engine").pitch_scale
 	game.hud.fingers[1]="gas"
 	tick(330)
-	check(mixer._voice("engine").pitch_scale>idle+0.2,"RPM pitch follows acceleration")
-	check(mixer._voice("road").volume_db>-45 and mixer._voice("wind").volume_db>-50,"rolling and wind")
+	check(mixer._voice("engine").pitch_scale>idle+0.035,"RPM pitch follows acceleration")
+	check(mixer._voice("engine_idle").volume_db<mixer._voice("engine").volume_db,"real idle/motion crossfade")
+	check(mixer._voice("engine").pitch_scale<1.15 and mixer._voice("engine_idle").pitch_scale<1.1,"no exaggerated pitch")
+	check(mixer._voice("road").volume_db>-45 and mixer._voice("wind").volume_db>-65,"rolling and wind")
 	check(mixer.effects_played.get("shift",0)>0,"gear event")
 	var hits: int = mixer.effects_played.get("impact",0)
 	game.ledger.impact(1,2.0,false)
