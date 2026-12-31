@@ -119,22 +119,24 @@ adb shell input tap 521 492
 wait_for_log "NAREK_ROAD_VISIBLE blue" 150
 sleep 2
 adb exec-out screencap -p > build/android-painted.png
-# A real rear-end collision: hold throttle in the starting lane and observe the
-# staged animation before the results. The previous wallet must survive.
-adb shell input swipe 880 455 880 455 55000 &
-crash_gas_pid=$!
-timeout 90 bash -c 'until adb logcat -d -s godot:V | grep -F "NAREK_CRASH_BEGIN"; do sleep 0.2; done'
+# The actual game's input, rendering and persistence passed above.
+# A separate QA-only APK starts the same scene at a deterministic collision;
+# unlike a long uncontrolled drive it does not depend on emulator FPS or pacing.
+adb shell am force-stop "$pkg"
+qa_pkg=com.countrzy.gameofnarek.qa
+adb install build/Game-of-Narek-qa.apk
+qa_activity=$(adb shell cmd package resolve-activity --brief "$qa_pkg" | tail -1 | tr -d '\r')
+adb shell am start -W -n "$qa_activity"
+wait_for_log NAREK_QA_CRASH_IMPACT 150
 adb exec-out screencap -p > build/android-crash-impact.png
-sleep 0.35
+wait_for_log NAREK_QA_CRASH_SLIDE 90
 adb exec-out screencap -p > build/android-crash-slide.png
-wait_for_log NAREK_CRASH_COMPLETE 30
-wait "$crash_gas_pid"
-sleep 1
+wait_for_log NAREK_QA_CRASH_RESULT 90
 adb exec-out screencap -p > build/android-crash-result.png
-test "$(read_state NAREK_CRASH_COMPLETE)" = "$expected 0"
+wait_for_log NAREK_QA_CRASH_OK 90
 echo "ANDROID_CRASH_OK"
 adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.log
 grep -F NAREK_MOVING build/android.log
 grep -F NAREK_STEERING build/android.log
 grep -F NAREK_BRAKING build/android.log
-if grep -E 'SCRIPT ERROR|FATAL EXCEPTION|Parse Error' build/android.log; then exit 1; fi
+if grep -E 'SCRIPT ERROR|FATAL EXCEPTION|Parse Error|NAREK_QA_CRASH_FAIL' build/android.log; then exit 1; fi

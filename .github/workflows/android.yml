@@ -83,6 +83,28 @@ jobs:
           grep -q '^lib/x86_64/libgodot_android.so' contents.txt
           sha256sum Game-of-Narek.apk > SHA256SUMS
           cat SHA256SUMS
+      - name: Export isolated crash visual-check APK (not distributed)
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          qa_dir="$RUNNER_TEMP/narek-qa"
+          mkdir -p "$qa_dir"
+          tar -C project --exclude=.godot -cf - . | tar -C "$qa_dir" -xf -
+          cp qa/crash_view.gd "$qa_dir/qa_crash_view.gd"
+          cat > "$qa_dir/qa_crash_view.tscn" <<'EOF'
+          [gd_scene format=3]
+
+          [ext_resource type="Script" path="res://qa_crash_view.gd" id="1_qa"]
+
+          [node name="CrashVisualQA" type="Node"]
+          script = ExtResource("1_qa")
+          EOF
+          sed -i 's|^run/main_scene=.*|run/main_scene="res://qa_crash_view.tscn"|' "$qa_dir/project.godot"
+          sed -i 's|^package/unique_name=.*|package/unique_name="com.countrzy.gameofnarek.qa"|' "$qa_dir/export_presets.cfg"
+          godot --headless --path "$qa_dir" --import 2>&1 | tee build/qa-import.log
+          godot --headless --path "$qa_dir" --export-debug Android "$PWD/build/Game-of-Narek-qa.apk" 2>&1 | tee build/qa-export.log
+          if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{qa-import,qa-export}.log; then exit 1; fi
       - uses: actions/upload-artifact@v7
         with:
           name: Game-of-Narek-Android
