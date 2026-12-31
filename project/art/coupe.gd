@@ -9,7 +9,11 @@ const BLACK := Color("222124")
 const GLASS := Color("273c49")
 var shell := Node3D.new()
 var wheels: Array[Node3D] = []
-var brake := MeshBatch.paint(0.28)
+var brake := ShaderMaterial.new()
+var chrome := ShaderMaterial.new()
+var rust := ShaderMaterial.new()
+var glass := ShaderMaterial.new()
+var wear := Vector2(-1,-1)
 var spin := 0.0
 
 
@@ -44,7 +48,7 @@ func _ready() -> void:
 	for i in range(1,8):
 		var t := i/9.0
 		var p := Vector3(0.70,1.40,0.64).lerp(Vector3(0.78,0.945,1.61),t)
-		detail.box(Vector3(0,p.y,p.z),Vector3(p.x*2,0.006,0.007),Color("586263"))
+		detail.box(Vector3(0,p.y,p.z),Vector3(p.x*2,0.003,0.004),Color("3d484a"))
 	for s in [-1.0,1.0]:
 		var top := Vector3(0.70*s,1.395,0.63)
 		var front := Vector3(0.68*s,1.385,-0.36)
@@ -92,13 +96,15 @@ func _ready() -> void:
 	detail.cylinder(Vector3(-0.62,0.322,2.15),Vector3.BACK,0.33,0.067,0.067,TRIM,16)
 	detail.cylinder(Vector3(-0.62,0.322,2.32),Vector3.BACK,0.01,0.053,0.053,BLACK,16)
 	detail.beam(Vector3(-0.855,0.942,1.78),Vector3(-0.856,1.599,1.985),0.012,0.012,BLACK)
-	var rust := ShaderMaterial.new()
+	glass.shader = preload("glass.gdshader")
+	glass.set_shader_parameter("pines",preload("terrain/conifers.png"))
 	rust.shader = preload("rust.gdshader")
+	chrome.shader = preload("trim.gdshader")
+	brake.shader = chrome.shader
+	brake.set_shader_parameter("lamps",true)
 	paint.bake(shell,"Weathered steel",rust)
-	detail.bake(shell,"Chrome and trim",MeshBatch.paint(0.48,0.27))
-	windows.bake(shell,"Glass",MeshBatch.paint(0.17,0.46))
-	brake.emission_enabled = true
-	brake.emission = Color("ee1d08")
+	detail.bake(shell,"Chrome and trim",chrome)
+	windows.bake(shell,"Glass",glass)
 	lights.bake(shell,"Rear lights",brake)
 	var plate := Label3D.new()
 	plate.text = "N A R E K"
@@ -150,4 +156,12 @@ func pose(travel: float, wheel_angle: float, roll: float, pitch: float, stopping
 		w.rotation = Vector3(spin, -wheel_angle if w.position.z<0 else 0.0, 0.0)
 	shell.rotation.z = roll
 	shell.rotation.x = pitch
-	brake.emission_energy_multiplier = 2.7 if stopping else 0.18
+	brake.set_shader_parameter("braking",1.0 if stopping else 0.0)
+
+
+func damage(left: int, right: int) -> void:
+	var level := Vector2(minf(1.0,sqrt(left/80.0)),minf(1.0,sqrt(right/80.0)))
+	if level!=wear:
+		wear = level
+		for material in [chrome,brake,rust]:
+			material.set_shader_parameter("wear",wear)

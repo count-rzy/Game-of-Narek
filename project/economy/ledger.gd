@@ -1,0 +1,135 @@
+extends RefCounted
+## The balance is credited during driving. The result screen is read-only.
+const Store = preload("profile_store.gd")
+const FAST_KMH := 110.0
+const FAST_SECONDS := 3.0
+const PASS_REWARD := 3
+const EMERGENCY_CONDITION := 30
+
+var store: Store
+var balance := 0
+var left := 0
+var right := 0
+var condition: int:
+	get: return 100-left-right
+var base := 0
+var fast := 0
+var passes := 0
+var earned: int:
+	get: return base+fast+passes
+var moving_seconds := 0.0
+var fast_seconds := 0.0
+var hits := 0
+var last_damage := 0
+var impact_time := 0.0
+var impact_side := 0
+var notice := ""
+var notice_time := 0.0
+var result := ""
+var save_failed := false
+
+
+func open(prefix: String) -> void:
+	if not prefix.is_empty():
+		store = Store.new(prefix)
+		var data := store.load_state()
+		balance = data.get("balance",0)
+		left = data.get("left",0)
+		right = data.get("right",0)
+	begin()
+
+
+func save() -> void:
+	if store:
+		save_failed = not store.write(balance,left,right)
+
+
+func begin() -> void:
+	base = 0
+	fast = 0
+	passes = 0
+	hits = 0
+	moving_seconds = 0.0
+	fast_seconds = 0.0
+	notice_time = 0.0
+	impact_time = 0.0
+	result = ""
+	if condition==0:
+		# Keep a wrecked car drivable even with an empty wallet.
+		left = roundi(left*(100-EMERGENCY_CONDITION)*0.01)
+		right = 100-EMERGENCY_CONDITION-left
+		_notify("Аварийный ремонт до 30%")
+		notice_time = 4.0
+		save()
+
+
+func _notify(text: String) -> void:
+	notice = text
+	notice_time = 1.65
+
+
+func advance(dt: float, metres: float, speed: float) -> void:
+	if not result.is_empty():
+		return
+	notice_time = maxf(0.0,notice_time-dt)
+	impact_time = maxf(0.0,impact_time-dt)
+	if metres<=0:
+		fast_seconds = 0.0
+		return
+	var previous := earned
+	moving_seconds += dt
+	base = floori(moving_seconds+0.000001)
+	if speed*3.6>=FAST_KMH:
+		fast_seconds += dt
+		if fast_seconds+0.000001>=FAST_SECONDS:
+			fast_seconds -= FAST_SECONDS
+			fast += 1
+			_notify("+1  •  Скорость")
+	else:
+		fast_seconds = 0.0
+	if earned>previous:
+		balance += earned-previous
+		save()
+
+
+func close_pass() -> void:
+	if not result.is_empty():
+		return
+	passes += PASS_REWARD
+	balance += PASS_REWARD
+	_notify("+%d  •  Близкий обгон" % PASS_REWARD)
+	save()
+
+
+func impact(side: int, strength: float, critical: bool) -> void:
+	if not result.is_empty():
+		return
+	last_damage = mini(condition,100 if critical else clampi(roundi(6+strength*2.2),7,35))
+	if side<0:
+		left += last_damage
+	else:
+		right += last_damage
+	hits += 1
+	impact_side = side
+	impact_time = 0.58
+	_notify("Удар  −%d%%" % last_damage)
+	if condition==0:
+		result = "Авария"
+	save()
+
+
+func repair_price() -> int:
+	return ceili((100-condition)*0.1)
+
+
+func repair() -> bool:
+	var price := repair_price()
+	if price<=0 or price>balance:
+		return false
+	balance -= price
+	left = 0
+	right = 0
+	notice_time = 0
+	impact_time = 0
+	save()
+	return true

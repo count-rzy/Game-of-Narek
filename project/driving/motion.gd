@@ -32,6 +32,10 @@ var roll := 0.0
 var pitch := 0.0
 var roll_velocity := 0.0
 var pitch_velocity := 0.0
+var damage := 0.0
+var wall_speed := 0.0
+var wall_side := 0
+var rubbing := false
 
 
 func _powertrain(dt: float, gas: bool, brake: bool) -> void:
@@ -47,6 +51,7 @@ func _powertrain(dt: float, gas: bool, brake: bool) -> void:
 		shift_time = 0.0
 	revs = clampf(speed/SHIFTS[gear],0.13,1.0)
 	var drive: float = throttle*PULL[gear]*(0.88+0.12*sin(PI*revs))
+	drive *= 1.0-0.30*damage
 	if brake:
 		drive = 0.0
 	elif shift_time>0.0:
@@ -77,7 +82,7 @@ func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
 	heading = lerpf(heading,target,1.0-exp(-dt*(12.0-3.4*ratio)))
 	# Reserve part of the tyre grip for braking. The chassis can point into a
 	# corner before the velocity vector catches up, especially on gravel.
-	var grip := GRIP*(1.0-0.45*shoulder)*(1.0-0.29*brake_pressure)
+	var grip := GRIP*(1.0-0.45*shoulder)*(1.0-0.29*brake_pressure)*(1.0-0.21*damage)
 	lateral = move_toward(lateral,-sin(heading)*speed,grip*dt)
 	lateral = clampf(lateral,-speed*0.69,speed*0.69)
 	var sideways := (side0+lateral)*0.5
@@ -90,12 +95,19 @@ func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
 	t = path.locate(distance)
 	var centre := Profile.sample(path.bend,t)
 	var limit := Profile.EDGE-HALF_CAR
+	wall_speed = 0.0
+	if absf(x-centre)<limit-0.38:
+		rubbing = false
 	at_edge = absf(x-centre)>=limit
 	if at_edge:
 		var outward := signf(x-centre)
 		x = centre+outward*limit
 		var verge_velocity := Profile.slope(path.bend,t)*along
 		var impact := maxf(0.0,(lateral-verge_velocity)*outward)
+		if not rubbing and impact>0.45:
+			wall_speed = impact
+			wall_side = int(outward)
+		rubbing = true
 		lateral -= impact*outward
 		speed = maxf(0.0,speed-impact*0.27)
 		heading = lerpf(heading,-atan(Profile.slope(path.bend,t)),1.0-exp(-18*dt))

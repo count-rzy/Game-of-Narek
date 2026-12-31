@@ -1,0 +1,19 @@
+shader_type spatial;
+render_mode cull_disabled, unshaded;
+uniform sampler2D pines : source_color, filter_linear_mipmap, repeat_enable;
+uniform float travel;
+varying vec3 panel;
+void vertex() {
+	panel = VERTEX;
+}
+void fragment() {
+	vec3 ray = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+	float h = smoothstep(0.92,1.41,panel.y);
+	float edge = abs(panel.x);
+	float horizon = 0.36+0.62*h;
+	vec2 uv = vec2(1.15*panel.x+ray.x*0.8+sign(panel.x)*travel,1.08-h*0.84-edge*0.45);
+	float trees = texture(pines,uv).a*smoothstep(0.2,0.73,edge);
+	vec3 reflection = mix(vec3(0.077,0.127,0.15),vec3(0.025,0.047,0.067),h);
+	reflection += vec3(0.12,0.075,0.042)*smoothstep(0.31,0.84,-panel.x);
+	ALBEDO = reflection*(1.0-0.66*trees)*horizon + vec3(0.003,0.005,0.008);
+}

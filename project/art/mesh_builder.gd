@@ -3,6 +3,7 @@ extends RefCounted
 var verts := PackedVector3Array()
 var normals := PackedVector3Array()
 var colours := PackedColorArray()
+var uvs := PackedVector2Array()
 var indices := PackedInt32Array()
 
 
@@ -65,6 +66,8 @@ func to_mesh() -> ArrayMesh:
 	data[Mesh.ARRAY_VERTEX] = verts
 	data[Mesh.ARRAY_NORMAL] = normals
 	data[Mesh.ARRAY_COLOR] = colours
+	if not uvs.is_empty():
+		data[Mesh.ARRAY_TEX_UV] = uvs
 	data[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)

@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, stage-01, stage-02]
+    branches: [main, stage-01, stage-02, stage-03]
   workflow_dispatch:
 
 permissions:
@@ -36,8 +36,11 @@ jobs:
           godot --headless --path project --import 2>&1 | tee build/import.log
           godot --headless --path project --script ../qa/drive_test.gd 2>&1 | tee build/test.log
           grep -q DRIVE_TEST_OK build/test.log
+          grep -q ECONOMY_COLLISIONS_OK build/test.log
           if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{import,test}.log; then exit 1; fi
       - name: Export and verify debug APK
+        env:
+          DEBUG_STORE: ${{ secrets.NAREK_ANDROID_DEBUG_KEYSTORE }}
         run: |
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -45,7 +48,15 @@ jobs:
           settings="$HOME/.config/godot/editor_settings-4.8.tres"
           mkdir -p "$(dirname "$settings")"
           key="$RUNNER_TEMP/android-debug.keystore"
-          keytool -genkeypair -noprompt -keystore "$key" -alias androiddebugkey -storepass android -keypass android -dname 'CN=Android Debug,O=Android,C=US' -keyalg RSA -keysize 2048 -validity 10000
+          if [[ -n "$DEBUG_STORE" ]]; then
+            printf '%s' "$DEBUG_STORE" | tr -d '\r\n' | base64 --decode > "$key"
+          elif [[ "$GITHUB_REPOSITORY" == count-rzy/Game-of-Narek ]]; then
+            echo '::error::Missing persistent test signing key'
+            exit 1
+          else
+            keytool -genkeypair -noprompt -keystore "$key" -alias androiddebugkey -storepass android -keypass android -dname 'CN=Android Debug,O=Android,C=US' -keyalg RSA -keysize 2048 -validity 10000
+          fi
+          unset DEBUG_STORE
           cat > "$settings" <<EOF
           [gd_resource type="EditorSettings" format=3]
 

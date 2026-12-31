@@ -55,6 +55,19 @@ sleep 3
 adb exec-out screencap -p > build/android-brake.png
 wait "$brake_pid"
 adb shell pidof "$pkg"
+adb shell input tap 855 42
+timeout 40 bash -c 'until adb logcat -d -s godot:V | grep -F "NAREK_SUMMARY"; do sleep 1; done'
+sleep 2
+adb exec-out screencap -p > build/android-summary.png
+saved=$(adb logcat -d -s godot:V | awk '/NAREK_SUMMARY / {print $(NF-1), $NF}' | tail -1)
+test "${saved%% *}" -gt 0
+adb shell am force-stop "$pkg"
+adb shell am start -W -n "$activity"
+timeout 90 bash -c 'until [[ $(adb logcat -d -s godot:V | grep -c NAREK_PROFILE) -ge 2 ]]; do sleep 2; done'
+restored=$(adb logcat -d -s godot:V | awk '/NAREK_PROFILE / {print $(NF-1), $NF}' | tail -1)
+test "$saved" = "$restored"
+sleep 6
+adb exec-out screencap -p > build/android-reopened.png
 adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.log
 grep -F NAREK_MOVING build/android.log
 grep -F NAREK_STEERING build/android.log

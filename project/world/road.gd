@@ -46,36 +46,39 @@ func follow(distance: float) -> float:
 
 func _sky() -> void:
 	var sky := Sky.new()
-	var gradient := ProceduralSkyMaterial.new()
-	gradient.sky_top_color = Color("175888")
-	gradient.sky_horizon_color = Color("f1c893")
-	gradient.sky_curve = 0.098
-	gradient.ground_horizon_color = gradient.sky_horizon_color
-	gradient.ground_bottom_color = Color("947459")
-	gradient.sun_angle_max = 6.0
+	var gradient := ShaderMaterial.new()
+	gradient.shader = preload("alpine.gdshader")
+	var noise := FastNoiseLite.new()
+	noise.seed = 2908
+	noise.frequency = 0.037
+	noise.fractal_octaves = 5
+	var clouds := noise.get_seamless_image(256,256)
+	clouds.generate_mipmaps()
+	gradient.set_shader_parameter("noise_map",ImageTexture.create_from_image(clouds))
 	sky.sky_material = gradient
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.53
+	env.ambient_light_energy = 0.71
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 0.99
 	env.fog_enabled = true
-	env.fog_light_color = Color("f4d2b8")
-	env.fog_light_energy = 0.76
-	env.fog_density = 0.0038
-	env.fog_sky_affect = 0.14
+	env.fog_light_color = Color("b9bfce")
+	env.fog_light_energy = 0.57
+	env.fog_sun_scatter = 0.072
+	env.fog_density = 0.00345
+	env.fog_sky_affect = 0.02
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("ffdeb0")
-	sun.light_energy = 1.42
+	sun.light_color = Color("ffce91")
+	sun.light_energy = 2.17
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 78.0
-	sun.rotation_degrees = Vector3(-27,-52,0)
+	sun.rotation_degrees = Vector3(-13,-160.7,0)
 	add_child(sun)
 
 
@@ -96,9 +99,11 @@ func _ridges() -> void:
 				b=crest
 	for layer in 3:
 		var old := Vector3.ZERO
-		for j in range(-12,13):
-			var peak := Vector3(40*j,rng.randf_range(30,92)+layer*34,-620-layer*90)
-			if j>-12:
+		for j in range(-96,97):
+			var elevation := 46.0+sin(j*0.17+layer*3.0)*16.0+sin(j*0.54)*4.1
+			var detail := sin(float(j*73+layer*61))*3.9
+			var peak := Vector3(5*j,elevation+detail+layer*38.0,-620-layer*90)
+			if j>-96:
 				m.face(Vector3(old.x,-3,old.z),Vector3(peak.x,-3,peak.z),peak,old,Color("596574"))
 			old=peak
 	skyline = m.bake(self,"Highlands",Batch.paint(),false)
@@ -113,6 +118,7 @@ func _template(variant: int) -> Array:
 	var w := Vector3.RIGHT*Profile.WIDTH
 	var dry := variant in [2,5]
 	var verge := Color("a58751") if dry else Color("7b8148")
+	verge.a = 0.5
 	for d in range(0,Profile.SPAN,Profile.STEP):
 		var a := Vector3(0,0,-d)
 		var b := Vector3(0,0,-d-Profile.STEP)
@@ -129,23 +135,24 @@ func _template(variant: int) -> Array:
 				deco.box(post+Vector3.UP*0.48,Vector3(0.14,0.96,0.14),LINE)
 				deco.box(post+Vector3.UP*0.79,Vector3(0.15,0.21,0.15),Color("222528"))
 				deco.box(post+Vector3(0,0.79,0.08),Vector3(0.103,0.11,0.02),Color("f88921"))
-			if (variant+side+2)%5<2:
-				if d%4==0:
-					deco.box(a+x*6.48+Vector3.UP*0.32,Vector3(0.13,0.68,0.15),STEEL)
-				for y: float in [0.46,0.62]:
-					var off := x*6.4+Vector3.UP*y
-					deco.beam(a+off,b+off,0.105,0.16,STEEL)
+			if d%4==0:
+				deco.box(a+x*5.83+Vector3.UP*0.32,Vector3(0.13,0.68,0.15),STEEL)
+			for y: float in [0.46,0.62]:
+				var off := x*5.74+Vector3.UP*y
+				deco.beam(a+off,b+off,0.105,0.16,STEEL if y>0.5 else Color("676761"))
+			if d%10==0:
+				deco.box(a+x*5.67+Vector3.UP*0.62,Vector3(0.051,0.125,0.23),Color("ff8b25"))
 			if d%4!=0:
 				continue
-			var count := 1 if dry and side==1 else 4
+			var count := 2 if dry and side==1 else 4
 			for k in count:
-				var p := a+x*rng.randf_range(9.3,48)+Vector3.FORWARD*rng.randf_range(0,4)
-				var h := rng.randf_range(4.7,16.0)
+				var p := a+x*rng.randf_range(9.8,37)+Vector3.FORWARD*rng.randf_range(0,4)
+				var h := rng.randf_range(7.8,20.0)
 				_pine(trees,distant,p,h,dry and k==0)
 			if variant in [0,3,6] and side==-1:
 				var rock := a+x*rng.randf_range(15,25)
 				var size := rng.randf_range(4,9)
-				terrain.cylinder(rock+Vector3.UP*size*0.35,Vector3.UP,size,size*0.94,size*0.54,Color("675f58"),6)
+				_boulder(terrain,rock,size)
 			_grass(terrain,a,x)
 	_pole(deco,Vector3.ZERO)
 	# A pole at the midpoint keeps the wire inside this template.
@@ -169,14 +176,14 @@ func _pole(m: RefCounted, a: Vector3) -> void:
 
 
 func _grass(terrain: RefCounted, a: Vector3, x: Vector3) -> void:
-	for k in 9:
+	for k in 17:
 		var p := a+x*rng.randf_range(6.25,14.0)+Vector3.FORWARD*rng.randf_range(0,4)
 		var h := rng.randf_range(0.12,0.55)
-		var green := Color("776c36").lerp(Color("d2ab63"),rng.randf())
+		var green := Color("534f20").lerp(Color("ceb26d"),rng.randf())
 		for blade in 4:
 			var foot := p+Vector3.RIGHT*(blade-1.5)*h*0.3
 			var tip := foot+Vector3((blade-1.5)*0.28,rng.randf_range(0.6,1.2),rng.randf_range(-0.4,0.4))*h
-			terrain.face(foot,foot+Vector3.RIGHT*h*0.26,tip,tip,green)
+			terrain.face(foot,foot+Vector3.RIGHT*h*0.113,tip,tip,green)
 
 
 func _strip(m: RefCounted, a: Vector3, b: Vector3, x: float, width: float, c: Color, y := 0.009) -> void:
@@ -185,20 +192,37 @@ func _strip(m: RefCounted, a: Vector3, b: Vector3, x: float, width: float, c: Co
 	m.face(a+l,a+r,b+r,b+l,c)
 
 
+func _boulder(m: RefCounted, p: Vector3, scale_m: float) -> void:
+	var rings := []
+	for tier in 3:
+		var points := PackedVector3Array()
+		for j in 8:
+			var r := scale_m*(1.0-0.29*tier)*rng.randf_range(0.78,1.13)
+			var point := p+Vector3.RIGHT.rotated(Vector3.UP,TAU*j/8.0)*r
+			point.y = scale_m*(tier*0.47+rng.randf_range(-0.24,-0.02))
+			points.append(point)
+		rings.append(points)
+	var rock := Color(0.4,0.36,0.31,0.05)
+	for j in 8:
+		var k := (j+1)%8
+		for row in 2:
+			m.face(rings[row][j],rings[row+1][j],rings[row+1][k],rings[row][k],rock)
+		m.face(rings[2][j],rings[2][k],p+Vector3.UP*scale_m,rings[2][j],rock)
+
+
 func _pine(m: RefCounted, far: RefCounted, p: Vector3, h: float, amber: bool) -> void:
-	m.cylinder(p+Vector3.UP*h*0.34,Vector3.UP,h*0.72,h*0.023,h*0.009,Color("503d30"),5,false)
-	var base := Color("092b2e").lerp(Color("355438"),rng.randf())
-	var width := rng.randf_range(0.103,0.226)*h
-	if amber:
-		base = Color("9e5421").lerp(Color("d99232"),rng.randf())
-	far.cylinder(p+Vector3.UP*h*0.52,Vector3.UP,h*0.96,width,0.01,base,5,false)
-	for i in 5:
-		var pos := p+Vector3.UP*h*(0.30+i*0.128)
-		var radius := width*(1.0-i*0.153)
-		var top := pos+Vector3.UP*h*(0.18 if i==4 else 0.245)
-		var previous := pos+Vector3.RIGHT*radius
-		for j in range(1,11):
-			var next := pos+Vector3.RIGHT.rotated(Vector3.UP,TAU*j/10)*radius*(0.69 if j%2 else 1.0)
-			next.y += sin(j*5.0)*0.038*h if j<10 else 0.0
-			m.face(previous,top,next,previous,base.lightened(i*0.022))
-			previous = next
+	var tint := Color(0.67,0.89,0.82) if not amber else Color(1.0,0.61,0.22)
+	var width := h*rng.randf_range(0.185,0.265)
+	var first := rng.randf()<0.5
+	p.y = -0.16
+	var tilt := rng.randf_range(-0.38,0.38)
+	var axis := Vector3.RIGHT.rotated(Vector3.UP,tilt)*width
+	_foliage(m,p,h,axis,first,tint)
+	_foliage(m,p,h,axis.rotated(Vector3.UP,PI*0.5),first,tint)
+	_foliage(far,p,h,axis,first,tint)
+
+
+func _foliage(m: RefCounted, p: Vector3, h: float, axis: Vector3, first: bool, tint: Color) -> void:
+	var u := 0.002 if first else 0.502
+	m.face(p-axis,p+axis,p+axis+Vector3.UP*h,p-axis+Vector3.UP*h,tint)
+	m.uvs.append_array([Vector2(u,1),Vector2(u+0.496,1),Vector2(u+0.496,0),Vector2(u,0)])

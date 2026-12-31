@@ -4,6 +4,11 @@ const Road = preload("world/road.gd")
 const Coupe = preload("art/coupe.gd")
 const Motion = preload("driving/motion.gd")
 const Dashboard = preload("ui/dashboard.gd")
+const Traffic = preload("driving/traffic.gd")
+const Ledger = preload("economy/ledger.gd")
+var profile_path := "user://narek_"
+var ledger := Ledger.new()
+var traffic := Traffic.new()
 var motion := Motion.new()
 var road := Road.new()
 var car := Coupe.new()
@@ -20,7 +25,9 @@ var reported_braking := false
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
+	ledger.open(profile_path)
 	add_child(road)
+	add_child(traffic)
 	add_child(car)
 	camera.near = 0.16
 	camera.far = 1050.0
@@ -29,30 +36,59 @@ func _ready() -> void:
 	add_child(layer)
 	layer.add_child(hud)
 	hud.toggle_pause.connect(pause_drive)
-	hud.reset.connect(restart)
+	hud.finish.connect(finish_drive)
+	hud.fix_car.connect(repair)
+	hud.ledger = ledger
 	_update_scene(0.0,true)
 	print_debug("NAREK_READY")
+	if OS.is_debug_build():
+		print("NAREK_PROFILE ",ledger.balance," ",ledger.condition)
 
 
 func _notification(what: int) -> void:
 	if not is_node_ready():
 		return
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if ledger.save_failed:
+			ledger.save()
 		if not stopped:
 			pause_drive()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		pause_drive()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if ledger.save_failed:
+			ledger.save()
 		get_tree().quit()
 
 
 func pause_drive() -> void:
+	if not ledger.result.is_empty():
+		restart()
+		return
 	stopped = not stopped
 	hud.clear_input()
 	_update_scene(0.0,false)
 
 
+func finish_drive() -> void:
+	if not ledger.result.is_empty():
+		return
+	ledger.result = "Заезд завершён"
+	if OS.is_debug_build():
+		print("NAREK_SUMMARY ",ledger.balance," ",ledger.condition)
+	stopped = true
+	hud.clear_input()
+	_update_scene(0.0,false)
+
+
+func repair() -> void:
+	if stopped and ledger.repair():
+		_update_scene(0.0,false)
+
+
 func restart() -> void:
+	ledger.begin()
+	traffic.reset()
 	motion = Motion.new()
 	stopped = false
 	car.spin = 0.0
@@ -64,7 +100,19 @@ func _physics_process(dt: float) -> void:
 	if stopped:
 		return
 	var controls := hud.controls()
+	var old_distance := motion.distance
+	motion.damage = (100-ledger.condition)*0.01
 	motion.advance(dt,controls.x,controls.y>0,controls.z>0)
+	ledger.advance(dt,motion.distance-old_distance,motion.speed)
+	if motion.wall_speed>0:
+		ledger.impact(motion.wall_side,motion.wall_speed,motion.wall_speed>=Traffic.HARD_SIDE)
+	if ledger.result.is_empty():
+		traffic.advance(dt,motion,ledger)
+	if not ledger.result.is_empty():
+		stopped = true
+		motion.speed = 0.0
+		motion.lateral = 0.0
+		hud.clear_input()
 	if OS.is_debug_build():
 		if not reported_moving and motion.speed>1.0:
 			reported_moving = true
@@ -80,12 +128,15 @@ func _physics_process(dt: float) -> void:
 
 func _update_scene(dt: float, instant: bool) -> void:
 	var local_z := road.follow(motion.distance)
+	traffic.sync(road.origin,motion.distance)
 	var pos := Vector3(motion.x,motion.path.height_at(motion.distance),local_z)
 	car.position = pos
 	car.rotation = Vector3(atan(motion.grade),motion.heading,0.0)
 	var ratio := motion.speed/Motion.MAX_SPEED
 	var wheel_angle := motion.steer*lerpf(0.40,0.088,ratio)
 	car.pose(motion.travelled if dt>0 else 0.0,wheel_angle,motion.roll,motion.pitch,motion.braking)
+	car.damage(ledger.left,ledger.right)
+	car.glass.set_shader_parameter("travel",fmod(motion.distance/23.0,1.0))
 	var look_ahead := motion.distance+10.0+motion.speed*0.42
 	var line := motion.path.centre(look_ahead)-motion.path.centre(motion.distance)
 	var road_yaw := -atan2(line,look_ahead-motion.distance)
@@ -98,6 +149,10 @@ func _update_scene(dt: float, instant: bool) -> void:
 	behind = behind.rotated(Vector3.RIGHT,camera_grade).rotated(Vector3.UP,camera_yaw)
 	camera.position = pos+behind
 	camera.rotation = Vector3(-0.099+camera_grade,camera_yaw,-motion.roll*0.12)
+	if ledger.impact_time>0 and not stopped:
+		var impulse := ledger.impact_time*ledger.impact_time
+		camera.position.x += sin(ledger.impact_time*67)*impulse*0.22
+		camera.rotation.z += ledger.impact_side*impulse*0.064
 	# Keep the horizontal field of view usable on tall displays and tablets.
 	var aspect := get_viewport().get_visible_rect().size.aspect()
 	camera.fov = 56.5+ratio*9.5+maxf(0,1.63-aspect)*18.0

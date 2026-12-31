@@ -1,7 +1,12 @@
 extends Control
 
 signal toggle_pause
-signal reset
+signal finish
+signal fix_car
+
+const Ledger = preload("../economy/ledger.gd")
+const RED := Color("ff7355")
+var ledger: Ledger
 
 const AMBER := Color("ffbd52")
 const WHITE := Color("fff7e7")
@@ -38,8 +43,10 @@ func _layout() -> void:
 		"brake":Rect2(r-252,bottom-116,117,116),
 		"gas":Rect2(r-121,bottom-154,121,154),
 		"pause":Rect2(r-63,top,63,63),
-		"restart":Rect2(r-138,top,63,63),
-		"continue":Rect2(size.x/2-154,size.y/2+25,308,72)
+		"end":Rect2(r-138,top,63,63),
+		"continue":Rect2(l+24,size.y/2+152,354,60),
+		"repair":Rect2(l+24,size.y/2+82,354,54),
+		"finish":Rect2(l+24,size.y/2+222,354,48)
 	}
 	clear_input()
 	queue_redraw()
@@ -68,7 +75,12 @@ func _input(e: InputEvent) -> void:
 		_contact(-1,e.position,true,false)
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if e.physical_keycode==KEY_R:
-			reset.emit()
+			if ledger.result.is_empty():
+				finish.emit()
+			else:
+				toggle_pause.emit()
+		elif e.physical_keycode==KEY_F and paused:
+			fix_car.emit()
 		elif e.keycode in [KEY_ESCAPE,KEY_P,KEY_ENTER]:
 			toggle_pause.emit()
 
@@ -78,10 +90,18 @@ func _contact(index: int, p: Vector2, down: bool, initial: bool) -> void:
 	if not down:
 		return
 	if initial:
-		if buttons.restart.has_point(p):
-			reset.emit()
+		if paused:
+			if buttons["continue"].has_point(p):
+				toggle_pause.emit()
+			elif buttons.repair.has_point(p):
+				fix_car.emit()
+			elif buttons.finish.has_point(p) and ledger.result.is_empty():
+				finish.emit()
 			return
-		if buttons.pause.has_point(p) or (paused and buttons["continue"].has_point(p)):
+		if buttons.end.has_point(p):
+			finish.emit()
+			return
+		if buttons.pause.has_point(p):
 			toggle_pause.emit()
 			return
 	if not paused:
@@ -128,13 +148,17 @@ func _text(p: Vector2, s: String, pt: int, col := WHITE, centre := false, bold :
 
 
 func _draw() -> void:
-	if state==null:
+	if state==null or ledger==null:
 		return
 	var origin := safe.position+Vector2(34,24)
-	_panel(Rect2(origin,Vector2(286,80)),INK,Color(1,1,1,0.12),14)
-	draw_rect(Rect2(origin+Vector2(15,15),Vector2(5,49)),AMBER)
-	_text(origin+Vector2(33,30),"N A R E K    /    0 2",17,AMBER,false,true)
-	_text(origin+Vector2(32,61),"Горный перевал",23,WHITE,false,true)
+	if paused:
+		_summary()
+		return
+	if ledger.impact_time>0:
+		var red := RED
+		red.a = ledger.impact_time*0.23
+		draw_rect(Rect2(Vector2.ZERO,size),red)
+	_wallet(origin)
 	var bar := Vector2(size.x*0.5-160,origin.y+7)
 	_panel(Rect2(bar,Vector2(320,60)),INK,Color.TRANSPARENT,12)
 	_text(bar+Vector2(18,20),"ПРОБЕГ",13,AMBER,false,true)
@@ -171,22 +195,82 @@ func _draw() -> void:
 		var hint := bar+Vector2(160,107)
 		_panel(Rect2(hint-Vector2(210,23),Vector2(420,46)),INK,Color.TRANSPARENT,12)
 		_text(hint+Vector2(0,6),info,18,WHITE,true)
-	if paused:
-		draw_rect(Rect2(Vector2.ZERO,size),Color(0.018,0.03,0.045,0.72))
-		var mid := size*0.5
-		_text(mid+Vector2(0,-59),"ПАУЗА",50,WHITE,true,true)
-		_text(mid+Vector2(0,-16),_distance()+"     /     "+_time(),23,SOFT,true)
-		_panel(buttons["continue"],AMBER,AMBER)
-		_text(mid+Vector2(0,69),"Продолжить",24,INK,true,true)
-	for key in ["restart","pause"]:
+	if ledger.notice_time>0:
+		var tint := RED if ledger.impact_time>0.0 else AMBER
+		_panel(Rect2(origin+Vector2(0,108),Vector2(292,42)),INK,Color.TRANSPARENT,10)
+		_text(origin+Vector2(146,136),ledger.notice,18,tint,true,true)
+	if ledger.save_failed:
+		_text(Vector2(size.x*0.5,origin.y+106),"Не удалось сохранить прогресс",20,RED,true,true)
+	for key in ["end","pause"]:
 		var rect: Rect2 = buttons[key]
 		_panel(rect,INK,BORDER)
 		var cp := rect.get_center()
-		if key=="restart":
-			draw_arc(cp,14,-PI*0.53,PI,30,WHITE,3.5,true)
-			draw_colored_polygon([cp+Vector2(-20,-2),cp+Vector2(-9,-3),cp+Vector2(-15,7)],WHITE)
-		elif not paused:
+		if key=="end":
+			draw_line(cp+Vector2(-12,-14),cp+Vector2(-12,15),WHITE,3,true)
+			for row in 3:
+				for col in 4:
+					draw_rect(Rect2(cp+Vector2(-11+col*6,-14+row*6),Vector2(6,6)),WHITE if (row+col)%2==0 else Color("485058"))
+		else:
 			for sign_x in [-1,1]:
 				draw_line(cp+Vector2(sign_x*6,-11),cp+Vector2(sign_x*6,11),WHITE,6,true)
-		else:
-			draw_colored_polygon([cp+Vector2(-7,-11),cp+Vector2(10,0),cp+Vector2(-7,11)],WHITE)
+
+
+func _coin(p: Vector2) -> void:
+	draw_circle(p,13,AMBER)
+	draw_circle(p,9,Color("b66a21"))
+	_text(p+Vector2(0,5),"N",13,AMBER,true,true)
+
+
+func _wallet(o: Vector2) -> void:
+	_panel(Rect2(o,Vector2(292,98)),INK,Color.TRANSPARENT,16)
+	_coin(o+Vector2(30,28))
+	_text(o+Vector2(55,37),str(ledger.balance),26,WHITE,false,true)
+	_text(o+Vector2(216,34),"+%d" % ledger.earned,18,AMBER,true,true)
+	_text(o+Vector2(16,66),"СОСТОЯНИЕ",14,SOFT,false,true)
+	var colour := RED if ledger.condition<45 else Color("79d8b0")
+	_text(o+Vector2(246,68),"%d%%" % ledger.condition,18,colour,true,true)
+	draw_rect(Rect2(o+Vector2(17,78),Vector2(257,6)),BORDER)
+	draw_rect(Rect2(o+Vector2(17,78),Vector2(2.57*ledger.condition,6)),colour)
+
+
+func _summary() -> void:
+	var results := not ledger.result.is_empty()
+	var o := Vector2(safe.position.x+34,size.y*0.5-278)
+	draw_rect(Rect2(Vector2.ZERO,size),Color(0.018,0.03,0.045,0.22))
+	_panel(Rect2(o,Vector2(402,510 if results else 562)),Color("10191ff5"),Color("ffffff20"),22)
+	_text(o+Vector2(25,36),"N A R E K    /    ГОРНЫЙ ПЕРЕВАЛ",14,AMBER,false,true)
+	_text(o+Vector2(24,82),ledger.result if results else "Пауза",34,RED if ledger.result=="Авария" else WHITE,false,true)
+	_text(o+Vector2(26,115),_distance()+"    /    "+_time(),19,SOFT)
+	draw_line(o+Vector2(24,137),o+Vector2(376,137),BORDER,1)
+	var labels := ["Движение","Скорость","Близкие обгоны","За заезд"]
+	var amounts := [ledger.base,ledger.fast,ledger.passes,ledger.earned]
+	for i in 4:
+		var y := 168+i*32
+		var col := AMBER if i==3 else WHITE
+		_text(o+Vector2(26,y),labels[i],19,col,false,i==3)
+		_text(o+Vector2(325,y),"+%d" % amounts[i],20,col,true,true)
+	draw_line(o+Vector2(24,282),o+Vector2(376,282),BORDER,1)
+	_coin(o+Vector2(38,308))
+	_text(o+Vector2(60,316),str(ledger.balance),22,AMBER,false,true)
+	_text(o+Vector2(271,315),"Кузов  %d%%" % ledger.condition,18,WHITE,true)
+	var cost := ledger.repair_price()
+	var affordable := cost<=ledger.balance and cost>0
+	var hint := "Ремонт  •  %d мон." % cost if affordable else "Не хватает %d мон." % (cost-ledger.balance)
+	if cost==0:
+		hint = "Машина исправна"
+	elif ledger.condition==0 and not affordable:
+		hint = "На старте бесплатно до 30%"
+	if ledger.save_failed:
+		_text(o+Vector2(201,348),"Сохранение недоступно",16,RED,true,true)
+	elif ledger.condition==0 and affordable:
+		_text(o+Vector2(201,348),"Без ремонта старт с 30%",16,SOFT,true)
+	_menu_button("repair",hint,Color("1c2b34"),WHITE if affordable else SOFT)
+	_menu_button("continue","Новый заезд" if results else "Продолжить",AMBER,Color("1b2024"))
+	if not results:
+		_menu_button("finish","Завершить заезд",Color.TRANSPARENT,WHITE)
+
+
+func _menu_button(action: String, caption: String, bg: Color, fg: Color) -> void:
+	var area: Rect2 = buttons[action]
+	_panel(area,bg,Color.TRANSPARENT,13)
+	_text(area.get_center()+Vector2(0,7),caption,20,fg,true,true)

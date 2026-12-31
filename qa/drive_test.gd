@@ -33,13 +33,14 @@ func capture(label: String) -> void:
 	if not OS.get_cmdline_user_args().has("--capture"):
 		return
 	await RenderingServer.frame_post_draw
-	var target := ProjectSettings.globalize_path("res://../build/stage-02/"+label+".png")
+	var target := ProjectSettings.globalize_path("res://../build/stage-03/"+label+".png")
 	DirAccess.make_dir_recursive_absolute(target.get_base_dir())
 	check(root.get_texture().get_image().save_png(target)==OK,"capture "+label)
 
 
 func run() -> void:
 	game = load("res://drive.tscn").instantiate()
+	game.profile_path = "" # Do not touch a player's wallet.
 	root.add_child(game)
 	game.set_physics_process(false)
 	# Let the OS deliver initial focus and resize events before the first touch.
@@ -75,7 +76,12 @@ func run() -> void:
 	touch(6,"continue",true)
 	tick(60)
 	check(not game.stopped and game.motion.speed<6,"resume clears stale throttle")
-	touch(0,"restart",true)
+	touch(0,"end",true)
+	check(game.stopped and not game.ledger.result.is_empty(),"manual finish")
+	var cash: int = game.ledger.balance
+	tick(120)
+	touch(0,"continue",true)
+	check(game.ledger.balance==cash and game.ledger.earned==0,"no payout on results or restart")
 	check(game.motion.distance==0 and game.motion.speed==0,"restart")
 	touch(1,"gas",true)
 	game.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
@@ -85,11 +91,17 @@ func run() -> void:
 	touch(2,"right",true)
 	tick(120)
 	check(game.motion.at_edge and game.motion.x<Profile.EDGE,"edge limit")
+	check(game.ledger.hits==1 and game.ledger.condition<100 and not game.stopped,"one sustained wall strike")
+	await capture("scrape")
 	touch(2,"right",false)
 	touch(2,"left",true)
 	tick(46)
 	check(game.motion.x<4.0 and not game.motion.at_edge,"counter-steer off shoulder")
+	touch(0,"pause",true)
+	touch(0,"repair",true)
+	check(game.ledger.condition==100,"repair after wall")
 	game.restart()
+	await check_economy()
 	check_physics()
 	check_seams()
 	await long_run()
@@ -154,6 +166,9 @@ func long_run() -> void:
 	var previous := 0
 	var old_finish := false
 	var steering := 0
+	var lane := 1
+	var aim := 2.4
+	var encounters := 0
 	var guide := Profile.new()
 	var max_recycle_us := 0
 	touch(0,"gas",true)
@@ -161,7 +176,13 @@ func long_run() -> void:
 		var m: Motion = game.motion
 		# Digital steering only. Aim down the lane, allowing for inertia.
 		var horizon := 0.48
-		var desired := guide.centre(m.distance+m.speed*horizon)+2.4
+		var other = game.traffic.vehicles.front()
+		var gap: float = other.distance-m.distance
+		if gap<124.0 and lane==other.lane:
+			lane = -other.lane
+			encounters += 1
+		aim = move_toward(aim,lane*2.4,2.2/60.0)
+		var desired := guide.centre(m.distance+m.speed*horizon)+aim
 		var error := desired-m.x-m.lateral*0.48-m.steer*0.55
 		var turn := int(error>0.31)-int(error< -0.31)
 		if turn!=steering:
@@ -173,7 +194,11 @@ func long_run() -> void:
 		var tick_us := Time.get_ticks_usec()-tick_start
 		if m.at_edge:
 			edge_hits += 1
-		max_error = maxf(max_error,absf(m.x-guide.centre(m.distance)-2.4))
+		if game.stopped:
+			check(false,"unexpected crash at "+str(m.distance))
+			return
+		if gap<30 or gap>124:
+			max_error = maxf(max_error,absf(m.x-guide.centre(m.distance)-lane*2.4))
 		if m.distance>=1200 and not old_finish:
 			check(not game.stopped,"keep driving past former finish")
 			old_finish = true
@@ -203,8 +228,102 @@ func long_run() -> void:
 	print("Route %.1f m in %.1f s, edge frames %d, lane deviation %.2f m, nodes %d, longest CPU boundary tick %d us" % [game.motion.distance,game.motion.elapsed,edge_hits,max_error,nodes,max_recycle_us])
 	check(game.motion.distance>=20000 and old_finish and previous==200,"200 consecutive sectors")
 	check(edge_hits==0,"long drive without hitting edge")
-	check(max_error<2.4,"stay in the right lane through bends")
+	check(max_error<2.4 and encounters>25 and game.ledger.hits==0,"safe lane changes through traffic")
+	print("Lane changes: ",encounters,"  credits ",game.ledger.earned)
 	await capture("km-20")
-	touch(3,"restart",true)
+	touch(3,"end",true)
+	touch(3,"continue",true)
 	check(not game.stopped and game.motion.distance==0.0 and game.road.origin==0,"restart after 20 km")
 	check(get_node_count()==nodes and game.road.slots[0].index==0,"restore initial pool")
+
+
+func check_economy() -> void:
+	var path := "res://../build/qa-wallet-%d-" % OS.get_process_id()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://../build"))
+	var wallet := preload("res://economy/ledger.gd").new()
+	wallet.open(path)
+	var dt := 1.0/60
+	for i in 59:
+		wallet.advance(dt,0.1,6)
+	check(wallet.balance==0,"no early coin")
+	for i in 120:
+		wallet.advance(dt,0.0,0.0)
+	wallet.advance(dt,0.1,6)
+	check(wallet.balance==1,"fraction survives standing still")
+	for i in 540:
+		wallet.advance(dt,0.2,12)
+	for i in 300:
+		wallet.advance(dt,0.0,0.0)
+	wallet.impact(-1,25,true)
+	check(wallet.balance==10 and wallet.earned==10,"ten seconds, five stopped, crash")
+	var restored := preload("res://economy/ledger.gd").new()
+	restored.open(path)
+	check(restored.balance==10 and restored.condition==30,"disk restore and emergency recovery")
+	check(restored.repair() and not restored.repair() and restored.balance==3,"charge once for repairs")
+	for i in 180:
+		restored.advance(dt,0.6,36)
+	check(restored.fast==1 and restored.base==3 and restored.balance==7,"speed tier")
+	var saved := preload("res://economy/ledger.gd").new()
+	saved.open(path)
+	check(saved.balance==7 and saved.condition==100,"reload repaired state")
+	for i in 2:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path+str(i)+".cfg"))
+	var ledger = game.ledger
+	game.restart()
+	var before: int = ledger.balance
+	tick(180)
+	check(ledger.balance==before,"no idle money")
+	touch(0,"gas",true)
+	tick(126)
+	touch(1,"pause",true)
+	var at_pause: int = ledger.balance
+	tick(240)
+	check(at_pause==before+2 and ledger.balance==at_pause,"pause freezes income")
+	await capture("pause")
+	touch(1,"continue",true)
+	touch(0,"gas",true)
+	tick(240)
+	await capture("approach")
+	tick(560)
+	check(game.stopped and ledger.result=="Авария" and ledger.condition==0,"fast collision ends run")
+	var after: int = ledger.balance
+	await capture("crash")
+	tick(240)
+	check(after==ledger.balance and after==before+ledger.earned,"no loss or double credit")
+	touch(0,"repair",true)
+	check(ledger.condition==100 and ledger.balance==after-10,"repair on result screen")
+	touch(0,"continue",true)
+	# Approach the same van at a small closing speed.
+	var van = game.traffic.vehicles.front()
+	van.distance = 4.48
+	game.motion.speed = 20.0
+	tick(6)
+	check(not game.stopped and ledger.hits==1 and ledger.condition<100,"slow rear impact")
+	var health: int = ledger.condition
+	game.restart()
+	check(ledger.condition==health,"damage survives new run")
+	check(ledger.repair(),"repair slow impact")
+	van = game.traffic.vehicles.front()
+	van.distance = 5.0
+	game.motion.x = 0.05
+	game.motion.speed = 32.0
+	tick(58)
+	check(ledger.passes==3 and ledger.hits==0,"close pass earns once")
+	await capture("pass")
+	tick(60)
+	check(ledger.passes==3,"no repeat for same pass")
+	van.distance = game.motion.distance+8.0
+	game.traffic.advance(dt,game.motion,ledger)
+	van.distance = game.motion.distance+4.5
+	tick(60)
+	check(ledger.passes==3,"overtaking same vehicle twice cannot farm credits")
+	game.restart()
+	game.motion.speed = 40.0
+	game.motion.lateral = -10.0
+	game.motion.x = -4.6
+	tick(1)
+	check(game.stopped and ledger.condition==0,"hard side impact ends drive")
+	game.restart()
+	check(ledger.repair(),"restore after hard wall")
+	if not failed:
+		print("ECONOMY_COLLISIONS_OK")
