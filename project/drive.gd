@@ -9,6 +9,22 @@ const Ledger = preload("economy/ledger.gd")
 const Workshop = preload("garage/workshop.gd")
 const Studio = preload("garage/studio.gd")
 const DriveAudio = preload("audio/drive_audio.gd")
+const CrashFx = preload("driving/crash_fx.gd")
+const CRASH_DURATION := 1.85
+var crash_fx := CrashFx.new()
+var crash_active := false
+var crash_time := 0.0
+var crash_summary_fade := 1.0
+var crash_origin := Vector3.ZERO
+var crash_rotation := Vector3.ZERO
+var crash_camera_origin := Vector3.ZERO
+var crash_camera_rotation := Vector3.ZERO
+var crash_camera_fov := 60.0
+var crash_sign := 1.0
+var crash_speed := 0.0
+var crash_wall := false
+var crash_yaw := 0.0
+var crash_traffic_positions: Array[Vector3] = []
 var sound := DriveAudio.new()
 var shop := Workshop.new()
 var studio := Studio.new()
@@ -41,6 +57,7 @@ func _ready() -> void:
 	add_child(camera)
 	add_child(studio)
 	add_child(sound)
+	add_child(crash_fx)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
@@ -79,25 +96,27 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		sound.set_backgrounded(false)
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if crash_active:
+			return
 		if in_garage:
 			if shop.changed:
 				shop._activate("cancel")
 			else:
-				sound.set_backgrounded(true)
+				sound.shutdown()
 				get_tree().quit()
 		elif not ledger.result.is_empty():
 			enter_garage()
 		else:
 			pause_drive()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
-		sound.set_backgrounded(true)
+		sound.shutdown()
 		if ledger.save_failed:
 			ledger.save()
 		get_tree().quit()
 
 
 func pause_drive() -> void:
-	if in_garage:
+	if in_garage or crash_active:
 		return
 	if not ledger.result.is_empty():
 		restart()
@@ -123,12 +142,19 @@ func finish_drive() -> void:
 
 
 func repair() -> void:
-	if stopped and not in_garage and ledger.repair():
+	if stopped and not in_garage and not crash_active and ledger.repair():
 		sound.ui("confirm")
-		_update_scene(0.0,false)
+		if ledger.result=="Авария":
+			car.damage(ledger.left,ledger.right)
+			hud.queue_redraw()
+		else:
+			_update_scene(0.0,false)
 
 
 func enter_garage() -> void:
+	if crash_active:
+		return
+	_reset_crash()
 	stopped = true
 	in_garage = true
 	sound.set_mode("garage")
@@ -168,6 +194,9 @@ func _zoom(enabled: bool) -> void:
 
 
 func restart() -> void:
+	if crash_active:
+		return
+	_reset_crash()
 	in_garage = false
 	shop.close()
 	studio.hide()
@@ -199,12 +228,20 @@ func _report_drive_frame(paint: String) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if crash_active:
+		_animate_crash(dt)
+		return
 	if stopped:
+		if crash_summary_fade<1.0:
+			crash_summary_fade = minf(1.0,crash_summary_fade+dt*3.8)
+			hud.modulate.a = smoothstep(0.0,1.0,crash_summary_fade)
 		return
 	var controls := hud.controls()
 	var old_distance := motion.distance
 	motion.damage = (100-ledger.condition)*0.01
 	motion.advance(dt,controls.x,controls.y>0,controls.z>0)
+	var pre_impact_speed := motion.speed
+	var wall_hit := motion.wall_speed>0.0
 	ledger.advance(dt,motion.distance-old_distance,motion.speed)
 	if motion.wall_speed>0:
 		ledger.impact(motion.wall_side,motion.wall_speed,motion.wall_speed>=Traffic.HARD_SIDE)
@@ -212,11 +249,10 @@ func _physics_process(dt: float) -> void:
 		traffic.advance(dt,motion,ledger)
 	sound.update_drive(dt,motion,ledger)
 	if not ledger.result.is_empty():
-		sound.set_mode("pause")
-		stopped = true
-		motion.speed = 0.0
-		motion.lateral = 0.0
-		hud.clear_input()
+		# Accounting and simulation stop immediately, only the visual aftermath continues.
+		_update_scene(dt,false)
+		_begin_crash(pre_impact_speed,wall_hit)
+		return
 	if OS.is_debug_build():
 		if not reported_moving and motion.speed>1.0:
 			reported_moving = true
@@ -262,3 +298,82 @@ func _update_scene(dt: float, instant: bool) -> void:
 	var aspect := get_viewport().get_visible_rect().size.aspect()
 	camera.fov = 56.5+ratio*9.5+maxf(0,1.63-aspect)*18.0
 	hud.present(motion,stopped)
+
+
+func _reset_crash() -> void:
+	crash_active = false
+	crash_time = 0.0
+	crash_summary_fade = 1.0
+	crash_fx.hide()
+	hud.crash_progress = -1.0
+	hud.modulate.a = 1.0
+
+
+func _begin_crash(speed: float, wall: bool) -> void:
+	stopped = true
+	crash_active = true
+	crash_time = 0.0
+	crash_wall = wall
+	crash_speed = clampf(speed/36.0,0.2,1.0)
+	crash_sign = float(ledger.impact_side) if ledger.impact_side!=0 else 1.0
+	crash_origin = car.position
+	crash_rotation = car.rotation
+	crash_camera_origin = camera.position
+	crash_camera_rotation = camera.rotation
+	crash_camera_fov = camera.fov
+	crash_traffic_positions.clear()
+	for other in traffic.vehicles:
+		crash_traffic_positions.append(other.position)
+	crash_yaw = -crash_sign*lerpf(0.20,0.52,crash_speed)
+	motion.speed = 0.0
+	motion.lateral = 0.0
+	hud.clear_input()
+	hud.crash_progress = 0.0
+	hud.queue_redraw()
+	sound.set_mode("crash")
+	var contact := crash_origin+Vector3(crash_sign*0.9,0.5,0.0 if wall else -1.7)
+	crash_fx.begin(contact,crash_sign,wall)
+	if OS.is_debug_build():
+		print("NAREK_CRASH_BEGIN ",ledger.lost)
+
+
+func _animate_crash(dt: float) -> void:
+	crash_time = minf(CRASH_DURATION,crash_time+dt)
+	var t := crash_time
+	var settle := 1.0-exp(-4.7*t)
+	var impulse := exp(-5.5*t)
+	var recoil := sin(t*21.0)*impulse
+	var slide := lerpf(0.65,1.45,crash_speed)*settle
+	# Deflect away from the impact, never drive forward into the stopped traffic car.
+	var shift := -crash_sign*slide*(0.73 if crash_wall else 0.52)
+	var centre := motion.path.centre(motion.distance)
+	var x := clampf(crash_origin.x+shift,centre-4.30,centre+4.30)
+	var back := slide*(0.48 if crash_wall else 1.10)
+	car.position = Vector3(x,crash_origin.y+maxf(0.0,0.10*recoil),crash_origin.z+back)
+	car.rotation = crash_rotation+Vector3(0.025*recoil,crash_yaw*settle+crash_sign*0.07*recoil,0.0)
+	car.pose(-dt*crash_speed*2.3*impulse,-crash_sign*0.19*settle,crash_sign*0.14*recoil,-0.18*impulse+0.055*sin(t*14.0)*impulse,true)
+	# Keep the chase camera, easing to a slightly wider inspection of the wreck.
+	var shift_camera := Vector3(shift*0.61,0.65*settle,back+0.85*settle)
+	var shake := Vector3(sin(62*t),sin(83*t)*0.56,sin(51*t)*0.46)*0.15*crash_speed*impulse
+	camera.position = crash_camera_origin+shift_camera+shake
+	camera.rotation = crash_camera_rotation+Vector3(-0.043*settle,crash_yaw*0.13*settle,crash_sign*0.055*recoil)
+	camera.fov = crash_camera_fov+4.2*settle
+	# Let the visible traffic coast away in the cinematic, with no simulation or payout.
+	for i in crash_traffic_positions.size():
+		var other = traffic.vehicles[i]
+		if other.visible:
+			other.position = crash_traffic_positions[i]+Vector3.FORWARD*(t*5.5+(1.6*settle if i==0 and not crash_wall else 0.0))
+	crash_fx.sample(t,camera.position)
+	sound.crash_tail(t)
+	hud.crash_progress = t/CRASH_DURATION
+	hud.queue_redraw()
+	if t>=CRASH_DURATION:
+		crash_active = false
+		crash_fx.hide()
+		sound.set_mode("pause")
+		hud.crash_progress = -1.0
+		hud.present(motion,true)
+		crash_summary_fade = 0.0
+		hud.modulate.a = 0.0
+		if OS.is_debug_build():
+			print("NAREK_CRASH_COMPLETE ",ledger.balance," ",ledger.condition)

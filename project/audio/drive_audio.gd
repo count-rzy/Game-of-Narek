@@ -68,7 +68,7 @@ func set_backgrounded(value: bool) -> void:
 func _sync() -> void:
 	for name in loops:
 		var voice := _voice(name)
-		var wanted: bool = not backgrounded and ((mode == "drive" and name != "garage") or (mode == "garage" and name == "garage"))
+		var wanted: bool = not backgrounded and ((mode == "drive" and name != "garage") or (mode == "garage" and name == "garage") or (mode == "crash" and (name == "skid" or name == "gravel")))
 		if wanted and not voice.playing:
 			voice.volume_db = -33.0 if name == "garage" else QUIET
 			voice.play()
@@ -144,3 +144,21 @@ func update_drive(dt: float, m: Motion, l: Ledger) -> void:
 	if l.passes > previous_passes:
 		effect("pass",-21.0,0.95+velocity*0.2)
 	previous_passes = l.passes
+
+func crash_tail(time: float) -> void:
+	if mode!="crash" or backgrounded:
+		return
+	var fade := exp(-time*4.9)
+	_voice("skid").volume_db = _level(fade,-27.0)
+	_voice("gravel").volume_db = _level(fade,-31.0)
+
+
+func shutdown() -> void:
+	# Explicitly release stream playbacks before the audio server is torn down.
+	set_backgrounded(true)
+	for voice in loops.values():
+		voice.stream = null
+	for voice in voices.values():
+		voice.stream = null
+	loops.clear()
+	voices.clear()

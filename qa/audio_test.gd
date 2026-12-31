@@ -61,14 +61,18 @@ func run() -> void:
 	game.pause_drive()
 	game.ledger.impact(1,20.0,true)
 	tick(1)
-	check(game.stopped and mixer.mode=="pause" and not mixer._voice("engine").playing,"crash ends continuous audio")
+	check(game.stopped and mixer.mode=="crash" and not mixer._voice("engine").playing,"crash ends continuous engine audio")
 	check(mixer.effects_played.get("impact",0)==hits+2,"crash sound kept")
+	tick(140)
+	check(mixer.mode=="pause","crash tail ends")
 	game.enter_garage()
 	check(mixer._voice("garage").playing and not mixer._voice("engine").playing,"garage return")
 	mixer.set_backgrounded(true)
 	check(not mixer._voice("garage").playing,"garage backgrounds silently")
 	if not failed:
 		print("AUDIO_TEST_OK")
-	game.sound.set_backgrounded(true)
-	await create_timer(0.15).timeout
+	game.sound.shutdown()
+	game.queue_free()
+	await process_frame
+	await create_timer(0.30).timeout
 	quit(1 if failed else 0)

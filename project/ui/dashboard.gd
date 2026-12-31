@@ -18,6 +18,7 @@ var fingers := {}
 var buttons := {}
 var state
 var paused := false
+var crash_progress := -1.0
 var safe := Rect2()
 
 
@@ -66,7 +67,7 @@ func controls() -> Vector3:
 
 
 func _input(e: InputEvent) -> void:
-	if not visible:
+	if not visible or crash_progress>=0.0:
 		return
 	if e is InputEventScreenTouch:
 		_contact(e.index,e.position,e.pressed and not e.canceled,true)
@@ -159,6 +160,9 @@ func _text(p: Vector2, s: String, pt: int, col := WHITE, centre := false, bold :
 
 func _draw() -> void:
 	if state==null or ledger==null:
+		return
+	if crash_progress>=0.0:
+		_crash_overlay()
 		return
 	var origin := safe.position+Vector2(34,24)
 	if paused:
@@ -294,3 +298,17 @@ func _menu_button(action: String, caption: String, bg: Color, fg: Color) -> void
 	var area: Rect2 = buttons[action]
 	_panel(area,bg,Color.TRANSPARENT,13)
 	_text(area.get_center()+Vector2(0,7),caption,20,fg,true,true)
+
+
+func _crash_overlay() -> void:
+	# A short cinematic frame, without a blocking results panel until the car settles.
+	var edges := smoothstep(0.0,0.19,crash_progress)
+	var letterbox := size.y*0.065*edges
+	draw_rect(Rect2(0,0,size.x,letterbox),Color(0.025,0.038,0.045,0.88))
+	draw_rect(Rect2(0,size.y-letterbox,size.x,letterbox),Color(0.025,0.038,0.045,0.88))
+	var flash := exp(-crash_progress*15.0)*0.20
+	draw_rect(Rect2(Vector2.ZERO,size),Color(0.72,0.16,0.08,flash))
+	var reveal := smoothstep(0.10,0.30,crash_progress)
+	var tone := AMBER
+	tone.a = reveal
+	_text(Vector2(size.x/2,letterbox*0.65+5),"С Т О Л К Н О В Е Н И Е",18,tone,true,true)

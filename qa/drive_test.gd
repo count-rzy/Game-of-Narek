@@ -113,8 +113,10 @@ func run() -> void:
 	await long_run()
 	if not failed:
 		print("DRIVE_TEST_OK")
-	game.sound.set_backgrounded(true)
-	await create_timer(0.15).timeout
+	game.sound.shutdown()
+	game.queue_free()
+	await process_frame
+	await create_timer(0.30).timeout
 	quit(1 if failed else 0)
 
 
@@ -337,7 +339,9 @@ func check_economy() -> void:
 	game.motion.lateral = -10.0
 	game.motion.x = -4.6
 	tick(1)
-	check(game.stopped and ledger.condition==0,"hard side impact ends drive")
+	check(game.stopped and ledger.condition==0 and game.crash_active,"hard side impact ends drive and plays cinematic")
+	tick(140)
+	check(not game.crash_active and game.hud.paused,"hard wall results after cinematic")
 	game.restart()
 	check(ledger.repair(),"restore after hard wall")
 	if not failed:

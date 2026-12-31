@@ -38,11 +38,13 @@ jobs:
           godot --headless --path project --script ../qa/drive_test.gd 2>&1 | tee build/test.log
           godot --headless --path project --script ../qa/garage_test.gd 2>&1 | tee build/garage.log
           godot --headless --path project --script ../qa/audio_test.gd 2>&1 | tee build/audio.log
+          godot --headless --path project --script ../qa/crash_test.gd 2>&1 | tee build/crash.log
           grep -q DRIVE_TEST_OK build/test.log
           grep -q ECONOMY_COLLISIONS_OK build/test.log
           grep -q GARAGE_TEST_OK build/garage.log
           grep -q AUDIO_TEST_OK build/audio.log
-          if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{import,test,garage,audio}.log; then exit 1; fi
+          grep -q CRASH_TEST_OK build/crash.log
+          if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{import,test,garage,audio,crash}.log; then exit 1; fi
       - name: Export and verify debug APK
         env:
           DEBUG_STORE: ${{ secrets.NAREK_ANDROID_DEBUG_KEYSTORE }}
@@ -109,3 +111,30 @@ jobs:
           path: |
             build/*.log
             build/*.png
+
+  publish_v060:
+    # Only the explicitly approved release commit on main may publish this version.
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[release v0.6.0]')
+    needs: apk
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish the verified APK and checksum
+        run: |
+          set -euo pipefail
+          test "$GH_REPO" = count-rzy/Game-of-Narek
+          mkdir release
+          gh run download "$GITHUB_RUN_ID" --name Game-of-Narek-Android --dir release
+          (cd release && sha256sum -c SHA256SUMS)
+          if gh release view v0.6.0 >/dev/null 2>&1; then
+            echo 'v0.6.0 already exists; refusing to replace a published release.'
+            exit 1
+          fi
+          gh release create v0.6.0 release/Game-of-Narek.apk release/SHA256SUMS \
+            --target "$GITHUB_SHA" --title "Game of Narek v0.6.0" --latest \
+            --notes "Живой звук двигателя из реальных записей, дорога, гравий и звуки гаража. Авария теперь сопровождается инерционным отскоком, заносом, искрами, пылью и коротким движением камеры перед итогами. Существующий пакет Android ARM64/x86-64 и постоянный отладочный ключ сохранены; устанавливайте APK поверх v0.5.1. CI: тесты аудио, аварий, гаража, физики, экономики и запуск Android-эмулятора."
