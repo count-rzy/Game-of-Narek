@@ -35,12 +35,42 @@ adb shell wm dismiss-keyguard
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell wm density 200
 adb shell wm size 540x960
-adb install -r build/Game-of-Narek.apk
 pkg=com.countrzy.gameofnarek
+function wait_for_log() {
+  timeout "${2:-55}" bash -c 'until adb logcat -d -s godot:V | grep -F "$1"; do sleep 2; done' _ "$1"
+}
+function read_state() {
+  adb logcat -d -s godot:V | awk -v name="$1" 'index($0,name) {print $(NF-1), $NF}' | tail -1
+}
+if [[ -n "${PREVIOUS_APK:-}" ]]; then
+  adb install "$PREVIOUS_APK"
+  activity=$(adb shell cmd package resolve-activity --brief "$pkg" | tail -1 | tr -d '\r')
+  adb shell am start -W -n "$activity"
+  wait_for_log NAREK_RENDERED 150
+  sleep 3
+  adb shell input swipe 880 455 880 455 9200
+  adb shell input swipe 789 474 789 474 5100
+  adb shell input tap 855 42
+  wait_for_log NAREK_SUMMARY
+  legacy=$(read_state NAREK_SUMMARY)
+  test "${legacy%% *}" -gt 0
+  echo "Legacy profile: $legacy"
+  adb shell am force-stop "$pkg"
+  adb logcat -c
+fi
+adb install -r build/Game-of-Narek.apk
 activity=$(adb shell cmd package resolve-activity --brief "$pkg" | tail -1 | tr -d '\r')
 adb shell am start -W -n "$activity"
-timeout 150 bash -c 'until adb logcat -d -s godot:V | grep -F "NAREK_RENDERED"; do sleep 2; done'
+wait_for_log NAREK_RENDERED 150
+if [[ -n "${PREVIOUS_APK:-}" ]]; then
+  test "$(read_state NAREK_PROFILE)" = "$legacy"
+  echo "UPGRADE_OK $legacy"
+fi
 sleep 3
+adb exec-out screencap -p > build/android-garage.png
+adb shell input tap 521 492
+wait_for_log "NAREK_ROAD_VISIBLE orange" 150
+sleep 2
 adb exec-out screencap -p > build/android-start.png
 adb shell input swipe 880 455 880 455 8500 &
 gas_pid=$!
@@ -59,15 +89,36 @@ adb shell input tap 855 42
 timeout 40 bash -c 'until adb logcat -d -s godot:V | grep -F "NAREK_SUMMARY"; do sleep 1; done'
 sleep 2
 adb exec-out screencap -p > build/android-summary.png
-saved=$(adb logcat -d -s godot:V | awk '/NAREK_SUMMARY / {print $(NF-1), $NF}' | tail -1)
-test "${saved%% *}" -gt 0
+saved=$(read_state NAREK_SUMMARY)
+test "${saved%% *}" -ge 3
+adb shell input tap 204 453
+wait_for_log "NAREK_GARAGE ${saved%% *} orange"
+sleep 2
+adb shell input tap 784 50
+sleep 2
+adb shell input tap 784 229
+sleep 2
+adb exec-out screencap -p > build/android-preview.png
+adb shell input tap 784 485
+wait_for_log 'NAREK_SHOP buy paint blue'
+sleep 2
+adb shell input tap 784 485
+wait_for_log 'NAREK_SHOP install paint blue'
+sleep 2
+adb exec-out screencap -p > build/android-installed.png
+expected=$(( ${saved%% *} - 3 ))
 adb shell am force-stop "$pkg"
 adb shell am start -W -n "$activity"
 timeout 150 bash -c 'until [[ $(adb logcat -d -s godot:V | grep -c NAREK_RENDERED) -ge 2 ]]; do sleep 2; done'
-restored=$(adb logcat -d -s godot:V | awk '/NAREK_PROFILE / {print $(NF-1), $NF}' | tail -1)
-test "$saved" = "$restored"
+restored=$(read_state NAREK_PROFILE)
+test "$expected ${saved##* }" = "$restored"
+wait_for_log "NAREK_GARAGE $expected blue"
 sleep 6
 adb exec-out screencap -p > build/android-reopened.png
+adb shell input tap 521 492
+wait_for_log "NAREK_ROAD_VISIBLE blue" 150
+sleep 2
+adb exec-out screencap -p > build/android-painted.png
 adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.log
 grep -F NAREK_MOVING build/android.log
 grep -F NAREK_STEERING build/android.log

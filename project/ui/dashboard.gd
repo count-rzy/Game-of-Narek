@@ -2,6 +2,7 @@ extends Control
 
 signal toggle_pause
 signal finish
+signal garage
 signal fix_car
 
 const Ledger = preload("../economy/ledger.gd")
@@ -65,6 +66,8 @@ func controls() -> Vector3:
 
 
 func _input(e: InputEvent) -> void:
+	if not visible:
+		return
 	if e is InputEventScreenTouch:
 		_contact(e.index,e.position,e.pressed and not e.canceled,true)
 	elif e is InputEventScreenDrag:
@@ -74,7 +77,11 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		_contact(-1,e.position,true,false)
 	elif e is InputEventKey and e.pressed and not e.echo:
-		if e.physical_keycode==KEY_R:
+		if e.physical_keycode==KEY_G and paused:
+			if ledger.result.is_empty():
+				finish.emit()
+			garage.emit()
+		elif e.physical_keycode==KEY_R:
 			if ledger.result.is_empty():
 				finish.emit()
 			else:
@@ -95,8 +102,11 @@ func _contact(index: int, p: Vector2, down: bool, initial: bool) -> void:
 				toggle_pause.emit()
 			elif buttons.repair.has_point(p):
 				fix_car.emit()
-			elif buttons.finish.has_point(p) and ledger.result.is_empty():
-				finish.emit()
+			elif buttons.finish.has_point(p):
+				if ledger.result.is_empty():
+					finish.emit()
+				else:
+					garage.emit()
 			return
 		if buttons.end.has_point(p):
 			finish.emit()
@@ -237,7 +247,7 @@ func _summary() -> void:
 	var results := not ledger.result.is_empty()
 	var o := Vector2(safe.position.x+34,size.y*0.5-278)
 	draw_rect(Rect2(Vector2.ZERO,size),Color(0.018,0.03,0.045,0.22))
-	_panel(Rect2(o,Vector2(402,510 if results else 562)),Color("10191ff5"),Color("ffffff20"),22)
+	_panel(Rect2(o,Vector2(402,562)),Color("10191ff5"),Color("ffffff20"),22)
 	_text(o+Vector2(25,36),"N A R E K    /    ГОРНЫЙ ПЕРЕВАЛ",14,AMBER,false,true)
 	_text(o+Vector2(24,82),ledger.result if results else "Пауза",34,RED if ledger.result=="Авария" else WHITE,false,true)
 	_text(o+Vector2(26,115),_distance()+"    /    "+_time(),19,SOFT)
@@ -266,8 +276,7 @@ func _summary() -> void:
 		_text(o+Vector2(201,348),"Без ремонта старт с 30%",16,SOFT,true)
 	_menu_button("repair",hint,Color("1c2b34"),WHITE if affordable else SOFT)
 	_menu_button("continue","Новый заезд" if results else "Продолжить",AMBER,Color("1b2024"))
-	if not results:
-		_menu_button("finish","Завершить заезд",Color.TRANSPARENT,WHITE)
+	_menu_button("finish","В гараж" if results else "Завершить заезд",Color("253944"),WHITE)
 
 
 func _menu_button(action: String, caption: String, bg: Color, fg: Color) -> void:

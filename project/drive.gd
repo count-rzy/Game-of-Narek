@@ -6,6 +6,11 @@ const Motion = preload("driving/motion.gd")
 const Dashboard = preload("ui/dashboard.gd")
 const Traffic = preload("driving/traffic.gd")
 const Ledger = preload("economy/ledger.gd")
+const Workshop = preload("garage/workshop.gd")
+const Studio = preload("garage/studio.gd")
+var shop := Workshop.new()
+var studio := Studio.new()
+var in_garage := false
 var profile_path := "user://narek_"
 var ledger := Ledger.new()
 var traffic := Traffic.new()
@@ -32,14 +37,23 @@ func _ready() -> void:
 	camera.near = 0.16
 	camera.far = 1050.0
 	add_child(camera)
+	add_child(studio)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
+	layer.add_child(shop)
+	shop.ledger = ledger
+	shop.launch.connect(restart)
+	shop.frame_changed.connect(studio.frame)
+	shop.preview.connect(_preview)
+	shop.rotated.connect(_rotate)
+	shop.zoom_changed.connect(_zoom)
 	hud.toggle_pause.connect(pause_drive)
+	hud.garage.connect(enter_garage)
 	hud.finish.connect(finish_drive)
 	hud.fix_car.connect(repair)
 	hud.ledger = ledger
-	_update_scene(0.0,true)
+	enter_garage()
 	print_debug("NAREK_READY")
 	if OS.is_debug_build():
 		print("NAREK_PROFILE ",ledger.balance," ",ledger.condition)
@@ -58,7 +72,15 @@ func _notification(what: int) -> void:
 		if not stopped:
 			pause_drive()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		pause_drive()
+		if in_garage:
+			if shop.changed:
+				shop._activate("cancel")
+			else:
+				get_tree().quit()
+		elif not ledger.result.is_empty():
+			enter_garage()
+		else:
+			pause_drive()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if ledger.save_failed:
 			ledger.save()
@@ -66,6 +88,8 @@ func _notification(what: int) -> void:
 
 
 func pause_drive() -> void:
+	if in_garage:
+		return
 	if not ledger.result.is_empty():
 		restart()
 		return
@@ -86,18 +110,76 @@ func finish_drive() -> void:
 
 
 func repair() -> void:
-	if stopped and ledger.repair():
+	if stopped and not in_garage and ledger.repair():
 		_update_scene(0.0,false)
 
 
+func enter_garage() -> void:
+	stopped = true
+	in_garage = true
+	hud.clear_input()
+	hud.hide()
+	road.hide()
+	traffic.hide()
+	studio.show()
+	studio.camera.make_current()
+	studio.angle = -0.94
+	studio.lift = 0.0
+	studio.zoom = false
+	car.position = Vector3.ZERO
+	car.rotation = Vector3(0,studio.angle,0)
+	car.spin = 0
+	car.pose(0,0,0,0,false)
+	shop.open()
+	if OS.is_debug_build():
+		print("NAREK_GARAGE ",ledger.balance," ",ledger.installed.paint)
+
+
+func _preview(fit: Dictionary, stage: int) -> void:
+	car.equip(fit,stage,true)
+	car.damage(ledger.left,ledger.right)
+
+
+func _rotate(yaw: float, elevation: float) -> void:
+	studio.angle = wrapf(studio.angle+yaw,-PI,PI)
+	studio.lift = clampf(studio.lift+elevation,-1.13,1.26)
+	car.rotation.y = studio.angle
+	studio.frame(shop.size,shop.center,shop.center-shop.safe.position.x)
+
+
+func _zoom(enabled: bool) -> void:
+	studio.zoom = enabled
+	studio.frame(shop.size,shop.center,shop.center-shop.safe.position.x)
+
+
 func restart() -> void:
+	in_garage = false
+	shop.close()
+	studio.hide()
+	road.show()
+	traffic.show()
+	hud.show()
+	camera.make_current()
 	ledger.begin()
+	car.equip(ledger.installed,ledger.restoration,false)
 	traffic.reset()
 	motion = Motion.new()
+	motion.configure(ledger.installed)
 	stopped = false
 	car.spin = 0.0
 	hud.clear_input()
 	_update_scene(0.0,true)
+	if OS.is_debug_build():
+		print("NAREK_DRIVING ",ledger.installed.paint)
+		if OS.get_name()=="Android":
+			_report_drive_frame(ledger.installed.paint)
+
+
+func _report_drive_frame(paint: String) -> void:
+	for frame in 5:
+		await RenderingServer.frame_post_draw
+	if not in_garage:
+		print("NAREK_ROAD_VISIBLE ",paint)
 
 
 func _physics_process(dt: float) -> void:
@@ -136,7 +218,7 @@ func _update_scene(dt: float, instant: bool) -> void:
 	var pos := Vector3(motion.x,motion.path.height_at(motion.distance),local_z)
 	car.position = pos
 	car.rotation = Vector3(atan(motion.grade),motion.heading,0.0)
-	var ratio := motion.speed/Motion.MAX_SPEED
+	var ratio := motion.speed/motion.speed_limit
 	var wheel_angle := motion.steer*lerpf(0.40,0.088,ratio)
 	car.pose(motion.travelled if dt>0 else 0.0,wheel_angle,motion.roll,motion.pitch,motion.braking)
 	car.damage(ledger.left,ledger.right)

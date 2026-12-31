@@ -21,18 +21,31 @@ func load_state() -> Dictionary:
 		if not (next is int and coins is int and left is int and right is int):
 			continue
 		if next>revision and coins>=0 and left>=0 and right>=0 and left+right<=100:
+			var owned = file.get_value("garage","owned",[])
+			var installed = file.get_value("garage","installed",{})
+			var finish = file.get_value("garage","finish",0)
+			if not (owned is Array and installed is Dictionary and finish is int):
+				continue
+			if file.get_value("wallet","schema",1)>=2 and file.get_value("garage","complete",0)!=next:
+				continue
 			revision = next
-			best = {"balance":coins,"left":left,"right":right}
+			best = {"balance":coins,"left":left,"right":right,"owned":owned,
+				"installed":installed,"finish":clampi(finish,0,2)}
 	return best
 
 
-func write(balance: int, left: int, right: int) -> bool:
+func write(balance: int, left: int, right: int, owned: Array, installed: Dictionary, finish: int) -> bool:
 	var file := ConfigFile.new()
 	var next := revision+1
+	file.set_value("wallet","schema",2)
 	file.set_value("wallet","revision",next)
 	file.set_value("wallet","coins",balance)
 	file.set_value("car","left",left)
 	file.set_value("car","right",right)
+	file.set_value("garage","owned",owned)
+	file.set_value("garage","installed",installed)
+	file.set_value("garage","finish",finish)
+	file.set_value("garage","complete",next)
 	if file.save(prefix+str(next%2)+".cfg")!=OK:
 		return false
 	revision = next

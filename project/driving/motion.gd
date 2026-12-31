@@ -1,6 +1,7 @@
 extends RefCounted
 ## Fixed-step arcade model. Positions in metres, velocity in m/s, yaw in radians.
 const Profile = preload("../world/profile.gd")
+const Catalog = preload("../garage/catalog.gd")
 const MAX_SPEED := 52.0
 const HALF_CAR := 1.03
 const SHIFTS := [0.0, 11.8, 21.7, 32.2, 42.8, 54.0]
@@ -36,6 +37,23 @@ var damage := 0.0
 var wall_speed := 0.0
 var wall_side := 0
 var rubbing := false
+var torque := 1.0
+var brake_gain := 1.0
+var tire_gain := 1.0
+var spring_travel := 1.0
+var clutch_time := 0.16
+var gearing := 1.0
+var speed_limit := MAX_SPEED
+
+
+func configure(equipment: Dictionary) -> void:
+	torque = Catalog.value(equipment,"engine")
+	brake_gain = Catalog.value(equipment,"brakes")
+	tire_gain = Catalog.value(equipment,"tires")
+	spring_travel = Catalog.value(equipment,"suspension")
+	clutch_time = Catalog.value(equipment,"clutch")
+	gearing = Catalog.value(equipment,"gearbox")
+	speed_limit = MAX_SPEED*gearing
 
 
 func _powertrain(dt: float, gas: bool, brake: bool) -> void:
@@ -43,23 +61,23 @@ func _powertrain(dt: float, gas: bool, brake: bool) -> void:
 	throttle = move_toward(throttle,1.0 if gas and not brake else 0.0,dt*(5.5 if gas else 8.0))
 	brake_pressure = move_toward(brake_pressure,1.0 if brake else 0.0,dt*9.0)
 	shift_time = maxf(0.0,shift_time-dt)
-	if gear<5 and speed>=SHIFTS[gear] and shift_time==0.0:
+	if gear<5 and speed>=SHIFTS[gear]*gearing and shift_time==0.0:
 		gear += 1
-		shift_time = 0.16
-	elif gear>1 and speed<SHIFTS[gear-1]-2.8:
+		shift_time = clutch_time
+	elif gear>1 and speed<SHIFTS[gear-1]*gearing-2.8:
 		gear -= 1
 		shift_time = 0.0
-	revs = clampf(speed/SHIFTS[gear],0.13,1.0)
+	revs = clampf(speed/(SHIFTS[gear]*gearing),0.13,1.0)
 	var drive: float = throttle*PULL[gear]*(0.88+0.12*sin(PI*revs))
-	drive *= 1.0-0.30*damage
+	drive *= (1.0-0.30*damage)*torque/gearing
 	if brake:
 		drive = 0.0
 	elif shift_time>0.0:
 		drive *= 0.18
 	var drag := 0.37+0.00105*speed*speed+0.7*(1.0-throttle)
-	var stopping := brake_pressure*BRAKE_FORCE*(1.0-0.24*shoulder)
+	var stopping := brake_pressure*BRAKE_FORCE*brake_gain*(1.0-0.24*shoulder)
 	var gravel := shoulder*(0.8+0.21*speed)
-	speed = clampf(speed+dt*(drive-drag-stopping-gravel-9.81*grade),0.0,MAX_SPEED)
+	speed = clampf(speed+dt*(drive-drag-stopping-gravel-9.81*grade),0.0,speed_limit)
 
 
 func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
@@ -72,7 +90,7 @@ func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
 	var side0 := lateral
 	_powertrain(dt,gas,brake)
 	var forward_speed := (speed+v0)*0.5
-	var ratio := speed/MAX_SPEED
+	var ratio := speed/speed_limit
 	# The wheel winds up progressively. Small taps only trim the line at speed.
 	var winding := 4.8-1.55*ratio if turn!=0 else 6.6
 	steer = move_toward(steer,clampf(turn,-1,1),dt*winding)
@@ -82,7 +100,7 @@ func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
 	heading = lerpf(heading,target,1.0-exp(-dt*(12.0-3.4*ratio)))
 	# Reserve part of the tyre grip for braking. The chassis can point into a
 	# corner before the velocity vector catches up, especially on gravel.
-	var grip := GRIP*(1.0-0.45*shoulder)*(1.0-0.29*brake_pressure)*(1.0-0.21*damage)
+	var grip := GRIP*tire_gain*(1.0-0.45*shoulder)*(1.0-0.29*brake_pressure)*(1.0-0.21*damage)
 	lateral = move_toward(lateral,-sin(heading)*speed,grip*dt)
 	lateral = clampf(lateral,-speed*0.69,speed*0.69)
 	var sideways := (side0+lateral)*0.5
@@ -112,7 +130,7 @@ func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
 		speed = maxf(0.0,speed-impact*0.27)
 		heading = lerpf(heading,-atan(Profile.slope(path.bend,t)),1.0-exp(-18*dt))
 	acceleration = lerpf(acceleration,clampf((speed-v0)/dt,-15,8),1.0-exp(-12*dt))
-	side_acceleration = lerpf(side_acceleration,clampf((lateral-side0)/dt,-GRIP,GRIP),1.0-exp(-16*dt))
+	side_acceleration = lerpf(side_acceleration,clampf((lateral-side0)/dt,-grip,grip),1.0-exp(-16*dt))
 	_suspension(dt)
 	if distance>0:
 		elapsed += dt
@@ -120,7 +138,7 @@ func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
 
 func _suspension(dt: float) -> void:
 	# Damped springs transfer the load gradually and settle after release.
-	roll_velocity += ((side_acceleration*0.0046-roll)*150.0-16.0*roll_velocity)*dt
-	pitch_velocity += ((acceleration*0.0039-pitch)*185.0-18.0*pitch_velocity)*dt
+	roll_velocity += ((side_acceleration*0.0046*spring_travel-roll)*150.0-16.0*roll_velocity)*dt
+	pitch_velocity += ((acceleration*0.0039*spring_travel-pitch)*185.0-18.0*pitch_velocity)*dt
 	roll += roll_velocity*dt
 	pitch += pitch_velocity*dt

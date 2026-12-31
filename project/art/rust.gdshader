@@ -1,6 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "dent.gdshaderinc"
+uniform vec4 enamel : source_color = vec4(0.749,0.357,0.165,1.0);
+uniform float finish_level = 0.0;
+uniform bool indoor = false;
 varying float damage;
 varying vec3 p;
 void vertex(){
@@ -24,9 +27,20 @@ void fragment(){
 	float oxide=smoothstep(0.562,0.608,v+(1.0-smoothstep(0.25,0.86,p.y))*0.14);
 	vec3 iron=mix(vec3(0.045,0.019,0.012),vec3(0.26,0.083,0.025),grain);
 	float scratch = smoothstep(0.13,0.35,damage)*smoothstep(0.42,0.62,noise(vec2(p.x*12.0,p.z*110.0+p.y*41.0)));
-	ALBEDO=mix(mix(vec3(0.52,0.104,0.023)*(0.74+0.5*v),iron,oxide),vec3(0.28,0.27,0.23)*grain,scratch);
-	ROUGHNESS=mix(0.30,0.96,oxide);
-	METALLIC=mix(0.32,0.04,oxide);
-	CLEARCOAT=0.36*(1.0-oxide);
+	oxide *= 1.0-step(0.5,finish_level);
+	float polished = step(1.5,finish_level);
+	float clean = step(0.5,finish_level);
+	ALBEDO=mix(mix(enamel.rgb*mix(0.74+0.5*v,1.0,clean),iron,oxide),vec3(0.28,0.27,0.23)*grain,scratch);
+	ROUGHNESS=mix(0.30+clean*0.13-polished*0.28,0.96,oxide);
+	METALLIC=mix(0.32+polished*0.11,0.04,oxide);
+	CLEARCOAT=(0.36+polished*0.64)*(1.0-oxide);
 	CLEARCOAT_ROUGHNESS=0.33;
+	if (indoor || polished>0.0) {
+		vec3 r = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+		float shape = abs(r.y-0.28+0.18*r.x+0.05*p.z);
+		float band = 1.0-smoothstep(0.01,0.085,shape);
+		float highlight = 1.0-smoothstep(0.0,0.23,abs(r.y-0.64));
+		EMISSION=(vec3(0.7,0.84,1.0)*band+vec3(0.92,0.76,0.56)*highlight*0.54)
+			*(1.0-oxide)*(0.12+polished*0.54);
+	}
 }

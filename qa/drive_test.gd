@@ -33,7 +33,7 @@ func capture(label: String) -> void:
 	if not OS.get_cmdline_user_args().has("--capture"):
 		return
 	await RenderingServer.frame_post_draw
-	var target := ProjectSettings.globalize_path("res://../build/stage-03/"+label+".png")
+	var target := ProjectSettings.globalize_path("res://../build/stage-04/"+label+".png")
 	DirAccess.make_dir_recursive_absolute(target.get_base_dir())
 	check(root.get_texture().get_image().save_png(target)==OK,"capture "+label)
 
@@ -46,6 +46,10 @@ func run() -> void:
 	# Let the OS deliver initial focus and resize events before the first touch.
 	for frame in 12:
 		await process_frame
+	check(game.in_garage and game.stopped,"garage first")
+	tick(180)
+	check(game.ledger.balance==0 and game.motion.distance==0,"idle garage")
+	await capture("garage")
 	game.restart()
 	await capture("start")
 	touch(1,"gas",true)
@@ -258,6 +262,8 @@ func check_economy() -> void:
 	check(wallet.balance==10 and wallet.earned==10,"ten seconds, five stopped, crash")
 	var restored := preload("res://economy/ledger.gd").new()
 	restored.open(path)
+	check(restored.condition==0,"wreck retained in garage")
+	restored.begin()
 	check(restored.balance==10 and restored.condition==30,"disk restore and emergency recovery")
 	check(restored.repair() and not restored.repair() and restored.balance==3,"charge once for repairs")
 	for i in 180:

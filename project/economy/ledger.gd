@@ -1,6 +1,7 @@
 extends RefCounted
 ## The balance is credited during driving. The result screen is read-only.
 const Store = preload("profile_store.gd")
+const Catalog = preload("../garage/catalog.gd")
 const FAST_KMH := 110.0
 const FAST_SECONDS := 3.0
 const PASS_REWARD := 3
@@ -27,6 +28,9 @@ var notice := ""
 var notice_time := 0.0
 var result := ""
 var save_failed := false
+var owned := []
+var installed := Catalog.valid_fit([], {})
+var restoration := 0
 
 
 func open(prefix: String) -> void:
@@ -36,12 +40,54 @@ func open(prefix: String) -> void:
 		balance = data.get("balance",0)
 		left = data.get("left",0)
 		right = data.get("right",0)
-	begin()
+		owned = data.get("owned",[])
+		installed = Catalog.valid_fit(owned,data.get("installed",{}))
+		restoration = data.get("finish",0)
 
 
-func save() -> void:
+func save() -> bool:
 	if store:
-		save_failed = not store.write(balance,left,right)
+		save_failed = not store.write(balance,left,right,owned,installed,restoration)
+	return not save_failed
+
+
+func buy(slot: String, id: String) -> bool:
+	var part := Catalog.item(slot,id)
+	if part.is_empty() or Catalog.owns(owned,slot,id) or balance<part[2]:
+		return false
+	balance -= part[2]
+	owned.append(slot+"/"+id)
+	if not save():
+		balance += part[2]
+		owned.pop_back()
+		return false
+	return true
+
+
+func install(slot: String, id: String) -> bool:
+	if not Catalog.owns(owned,slot,id) or installed[slot]==id:
+		return false
+	var old: String = installed[slot]
+	installed[slot] = id
+	if not save():
+		installed[slot] = old
+		return false
+	return true
+
+
+func restore(level: int) -> bool:
+	if level!=restoration+1 or level>=Catalog.SERVICE.size():
+		return false
+	var cost: int = Catalog.SERVICE[level][2]
+	if balance<cost:
+		return false
+	balance -= cost
+	restoration = level
+	if not save():
+		balance += cost
+		restoration -= 1
+		return false
+	return true
 
 
 func begin() -> void:
@@ -126,10 +172,16 @@ func repair() -> bool:
 	var price := repair_price()
 	if price<=0 or price>balance:
 		return false
+	var old_left := left
+	var old_right := right
 	balance -= price
 	left = 0
 	right = 0
+	if not save():
+		balance += price
+		left = old_left
+		right = old_right
+		return false
 	notice_time = 0
 	impact_time = 0
-	save()
 	return true

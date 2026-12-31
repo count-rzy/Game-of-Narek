@@ -36,7 +36,7 @@ static func ring(m: RefCounted, p: Vector3, axis: Vector3, inner: float, outer: 
 		v = next
 
 
-static func wheel(m: RefCounted, side: float, detailed: bool) -> void:
+static func wheel(m: RefCounted, side: float, detailed: bool, stock := true) -> void:
 	var axis := Vector3.RIGHT*side
 	var steps := 40 if detailed else 20
 	var radius := 0.347
@@ -48,6 +48,8 @@ static func wheel(m: RefCounted, side: float, detailed: bool) -> void:
 		ring(m,dir*width,dir,0.222,0.31,0,Color("25272b"),steps)
 	var rim := axis*(width+0.005)
 	m.cylinder(axis*0.104,axis,0.032,0.225,0.225,SEAM,steps)
+	if not stock:
+		return
 	ring(m,rim,axis,0.20,0.226,-0.004,CHROME,steps)
 	ring(m,rim,axis,0.184,0.20,0.012,EDGE,steps)
 	ring(m,rim,axis,0.09,0.184,-0.012,HUB,steps)

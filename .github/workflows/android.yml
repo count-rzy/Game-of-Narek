@@ -1,11 +1,12 @@
 name: Android APK
 on:
   push:
-    branches: [main, stage-01, stage-02, stage-03]
+    branches: [main, stage-01, stage-02, stage-03, stage-04]
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   apk:
@@ -35,9 +36,11 @@ jobs:
           set -euo pipefail
           godot --headless --path project --import 2>&1 | tee build/import.log
           godot --headless --path project --script ../qa/drive_test.gd 2>&1 | tee build/test.log
+          godot --headless --path project --script ../qa/garage_test.gd 2>&1 | tee build/garage.log
           grep -q DRIVE_TEST_OK build/test.log
           grep -q ECONOMY_COLLISIONS_OK build/test.log
-          if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{import,test}.log; then exit 1; fi
+          grep -q GARAGE_TEST_OK build/garage.log
+          if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{import,test,garage}.log; then exit 1; fi
       - name: Export and verify debug APK
         env:
           DEBUG_STORE: ${{ secrets.NAREK_ANDROID_DEBUG_KEYSTORE }}
@@ -83,7 +86,19 @@ jobs:
           path: |
             build/Game-of-Narek.apk
             build/SHA256SUMS
-      - name: Boot Android and exercise touchscreen
+      - name: Fetch the stage 03 APK for the upgrade check while it is available
+        if: github.repository == 'count-rzy/Game-of-Narek' && github.ref_name == 'stage-04'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh run download 52938886210 --repo "$GITHUB_REPOSITORY" --name Game-of-Narek-Android --dir "$RUNNER_TEMP/legacy"; then
+            echo "ccb76880002f60388b699208ff496a2a341d08b8d380264669cf005b811e3ea6  $RUNNER_TEMP/legacy/Game-of-Narek.apk" | sha256sum -c -
+            echo "PREVIOUS_APK=$RUNNER_TEMP/legacy/Game-of-Narek.apk" >> "$GITHUB_ENV"
+          else
+            echo "::notice::Previous artifact unavailable. Testing a clean installation."
+          fi
+      - name: Boot Android and exercise the garage, driving and saved equipment
         run: bash qa/android_smoke.sh
       - uses: actions/upload-artifact@v7
         if: always()

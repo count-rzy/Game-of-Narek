@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "dent.gdshaderinc"
 uniform bool lamps = false;
+uniform int lens_type = 0;
 uniform float braking = 0.0;
 varying float damage;
 varying vec3 local;
@@ -28,5 +29,12 @@ void fragment() {
 		float ring = abs(length(vec2(abs(abs(local.x)-0.567)-0.135,local.y-0.712))-0.081);
 		float reflector = 1.0-smoothstep(0.003,0.021,ring);
 		EMISSION = vec3(1.0,0.012,0.001)*(0.06+0.42*reflector+braking*(1.0+3.0*reflector))*(1.0-bent);
+		if (lens_type!=0) {
+			vec3 glow = lens_type==1 ? vec3(1.0,0.28,0.012) : vec3(1.0,0.008,0.07);
+			EMISSION += glow*(0.27+1.75*reflector)*(1.0-bent);
+		}
+	}
+	if(!lamps && lens_type!=0 && local.z < -2.318 && local.y > 0.523 && abs(local.x)>0.462){
+		EMISSION += lens_type==1 ? vec3(2.6,1.1,0.06) : vec3(1.72,2.37,3.25);
 	}
 }

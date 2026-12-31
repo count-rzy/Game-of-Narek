@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, unshaded;
 uniform sampler2D pines : source_color, filter_linear_mipmap, repeat_enable;
 uniform float travel;
+uniform bool indoor = false;
 uniform float roof_height = 1.4;
 varying vec3 panel;
 void vertex() {
@@ -18,6 +19,10 @@ void fragment() {
 	vec3 reflection = mix(vec3(0.077,0.127,0.15),vec3(0.025,0.047,0.067),h);
 	reflection += vec3(0.12,0.075,0.042)*smoothstep(0.31,0.84,-panel.x);
 	ALBEDO = reflection*(1.0-0.66*trees)*horizon + vec3(0.003,0.005,0.008);
+	if (indoor) {
+		float strip = smoothstep(0.95,1.0,cos(ray.x*14.0+ray.z*5.0+panel.z));
+		ALBEDO = vec3(0.012,0.028,0.044)*(1.0+h)+vec3(0.135,0.181,0.215)*strip;
+	}
 	if (panel.z>0.66 && abs(panel.x)<0.67 && roof_height<1.45) {
 		float heater = smoothstep(0.94,1.0,cos(panel.z*56.0))*(1.0-smoothstep(0.004,0.014,abs(dFdx(panel.x))));
 		ALBEDO *= 1.0-0.26*heater;

@@ -2,6 +2,8 @@ extends Node3D
 ## Original fastback coupe. Local -Z is forward. Units are metres.
 const MeshBatch = preload("mesh_builder.gd")
 const Coach = preload("coachwork.gd")
+const Parts = preload("../garage/accessories.gd")
+const Catalog = preload("../garage/catalog.gd")
 const RUBBER := Coach.RUBBER
 const CHROME := Coach.CHROME
 const EDGE := Coach.EDGE
@@ -18,10 +20,15 @@ var rust := ShaderMaterial.new()
 var glass := ShaderMaterial.new()
 var wear := Vector2(-1,-1)
 var spin := 0.0
+var rims := {}
+var aero := MeshInstance3D.new()
+var kits := {}
 
 
 func _ready() -> void:
 	add_child(shell)
+	shell.add_child(aero)
+	aero.material_override = MeshBatch.paint(0.32,0.34)
 	var body := MeshBatch.new()
 	var detail := MeshBatch.new()
 	var windows := MeshBatch.new()
@@ -162,7 +169,33 @@ func _make_wheel(centre: Vector3, s: float) -> void:
 	wheel.position = centre
 	var mesh := MeshBatch.new()
 	Coach.wheel(mesh,s,true)
-	mesh.bake(wheel,"Wheel",MeshBatch.paint(0.65,0.16))
+	var rim := mesh.bake(wheel,"Wheel",MeshBatch.paint(0.65,0.16))
+	rims[Vector2i(0,int(s))] = rim.mesh
+
+
+func equip(fit: Dictionary, stage: int, indoor: bool) -> void:
+	var lamp: int = Catalog.value(fit,"lights")
+	rust.set_shader_parameter("enamel",Catalog.value(fit,"paint"))
+	rust.set_shader_parameter("finish_level",float(stage))
+	rust.set_shader_parameter("indoor",indoor)
+	glass.set_shader_parameter("indoor",indoor)
+	for material in [chrome,brake]:
+		material.set_shader_parameter("lens_type",lamp)
+	var kind: int = Catalog.value(fit,"rims")
+	for wheel in wheels:
+		var side := signf(wheel.position.x)
+		var key := Vector2i(kind,int(side))
+		if not rims.has(key):
+			rims[key] = Parts.rim(kind,side)
+		var mesh := wheel.get_child(0) as MeshInstance3D
+		mesh.mesh = rims[key]
+		mesh.material_override.roughness = 0.65 if kind==0 else 0.28
+		mesh.material_override.metallic = 0.16 if kind==0 else 0.43
+	var kit: int = Catalog.value(fit,"aero")
+	if kit!=0 and not kits.has(kit):
+		kits[kit] = Parts.kit(kit)
+	aero.mesh = kits.get(kit,null)
+	shell.position.y = (float(Catalog.value(fit,"suspension"))-1.0)*0.087
 
 
 func pose(travel: float, wheel_angle: float, roll: float, pitch: float, stopping: bool) -> void:
