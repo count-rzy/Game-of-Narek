@@ -8,6 +8,8 @@ const Traffic = preload("driving/traffic.gd")
 const Ledger = preload("economy/ledger.gd")
 const Workshop = preload("garage/workshop.gd")
 const Studio = preload("garage/studio.gd")
+const DriveAudio = preload("audio/drive_audio.gd")
+var sound := DriveAudio.new()
 var shop := Workshop.new()
 var studio := Studio.new()
 var in_garage := false
@@ -38,12 +40,14 @@ func _ready() -> void:
 	camera.far = 1050.0
 	add_child(camera)
 	add_child(studio)
+	add_child(sound)
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
 	layer.add_child(shop)
 	shop.ledger = ledger
 	shop.launch.connect(restart)
+	shop.sound_requested.connect(sound.ui)
 	shop.frame_changed.connect(studio.frame)
 	shop.preview.connect(_preview)
 	shop.rotated.connect(_rotate)
@@ -67,21 +71,26 @@ func _notification(what: int) -> void:
 	if not is_node_ready():
 		return
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		sound.set_backgrounded(true)
 		if ledger.save_failed:
 			ledger.save()
 		if not stopped:
 			pause_drive()
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		sound.set_backgrounded(false)
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if in_garage:
 			if shop.changed:
 				shop._activate("cancel")
 			else:
+				sound.set_backgrounded(true)
 				get_tree().quit()
 		elif not ledger.result.is_empty():
 			enter_garage()
 		else:
 			pause_drive()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		sound.set_backgrounded(true)
 		if ledger.save_failed:
 			ledger.save()
 		get_tree().quit()
@@ -94,6 +103,8 @@ func pause_drive() -> void:
 		restart()
 		return
 	stopped = not stopped
+	sound.set_mode("pause" if stopped else "drive")
+	sound.ui("click")
 	hud.clear_input()
 	_update_scene(0.0,false)
 
@@ -102,6 +113,8 @@ func finish_drive() -> void:
 	if not ledger.result.is_empty():
 		return
 	ledger.bank(motion.distance)
+	sound.set_mode("pause")
+	sound.ui("confirm")
 	if OS.is_debug_build():
 		print("NAREK_SUMMARY ",ledger.balance," ",ledger.condition)
 	stopped = true
@@ -111,12 +124,14 @@ func finish_drive() -> void:
 
 func repair() -> void:
 	if stopped and not in_garage and ledger.repair():
+		sound.ui("confirm")
 		_update_scene(0.0,false)
 
 
 func enter_garage() -> void:
 	stopped = true
 	in_garage = true
+	sound.set_mode("garage")
 	hud.clear_input()
 	hud.hide()
 	road.hide()
@@ -165,6 +180,7 @@ func restart() -> void:
 	traffic.reset()
 	motion = Motion.new()
 	motion.configure(ledger.installed,ledger.restoration)
+	sound.new_drive(motion,ledger)
 	stopped = false
 	car.spin = 0.0
 	hud.clear_input()
@@ -194,7 +210,9 @@ func _physics_process(dt: float) -> void:
 		ledger.impact(motion.wall_side,motion.wall_speed,motion.wall_speed>=Traffic.HARD_SIDE)
 	if ledger.result.is_empty():
 		traffic.advance(dt,motion,ledger)
+	sound.update_drive(dt,motion,ledger)
 	if not ledger.result.is_empty():
+		sound.set_mode("pause")
 		stopped = true
 		motion.speed = 0.0
 		motion.lateral = 0.0

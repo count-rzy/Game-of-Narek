@@ -1,6 +1,7 @@
 extends Control
 
 signal launch
+signal sound_requested(kind: String)
 signal preview(fit: Dictionary, stage: int)
 signal frame_changed(view: Vector2, center: float, usable: float)
 signal rotated(yaw: float, elevation: float)
@@ -140,6 +141,7 @@ func _commit() -> void:
 		"restore":
 			ok = ledger.restore(chosen)
 			status = "Работа выполнена"
+	sound_requested.emit("confirm" if ok else "deny")
 	if not ok:
 		status = ""
 	elif OS.is_debug_build():
@@ -149,6 +151,8 @@ func _commit() -> void:
 
 func _activate(key: String) -> void:
 	var pieces := key.split("/")
+	if not pieces[0] in ["commit", "drive"]:
+		sound_requested.emit("click")
 	match pieces[0]:
 		"tab": _select_section(int(pieces[1]))
 		"group": _select_group(pieces[1])

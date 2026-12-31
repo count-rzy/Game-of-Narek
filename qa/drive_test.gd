@@ -113,6 +113,8 @@ func run() -> void:
 	await long_run()
 	if not failed:
 		print("DRIVE_TEST_OK")
+	game.sound.set_backgrounded(true)
+	await create_timer(0.15).timeout
 	quit(1 if failed else 0)
 
 
