@@ -223,6 +223,7 @@ func _update_scene(dt: float, instant: bool) -> void:
 	car.pose(motion.travelled if dt>0 else 0.0,wheel_angle,motion.roll,motion.pitch,motion.braking)
 	car.damage(ledger.left,ledger.right)
 	car.glass.set_shader_parameter("travel",fmod(motion.distance/23.0,1.0))
+	car.rust.set_shader_parameter("travel",fmod(motion.distance/23.0,1.0))
 	var look_ahead := motion.distance+10.0+motion.speed*0.42
 	var line := motion.path.centre(look_ahead)-motion.path.centre(motion.distance)
 	var road_yaw := -atan2(line,look_ahead-motion.distance)

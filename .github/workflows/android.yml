@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, stage-01, stage-02, stage-03, stage-04]
+    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05]
   workflow_dispatch:
 
 permissions:

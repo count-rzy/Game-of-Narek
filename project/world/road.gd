@@ -67,18 +67,19 @@ func _sky() -> void:
 	env.fog_light_color = Color("b9bfce")
 	env.fog_light_energy = 0.57
 	env.fog_sun_scatter = 0.072
-	env.fog_density = 0.00345
+	env.fog_density = 0.0031
 	env.fog_sky_affect = 0.02
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("ffce91")
-	sun.light_energy = 2.17
+	sun.light_color = Color("ffcf98")
+	sun.light_energy = 2.42
+	sun.light_angular_distance = 0.48
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 78.0
-	sun.rotation_degrees = Vector3(-13,-160.7,0)
+	sun.directional_shadow_max_distance = 94.0
+	sun.rotation_degrees = Vector3(-17,-151,0)
 	add_child(sun)
 
 
@@ -137,6 +138,9 @@ func _template(variant: int) -> Array:
 				deco.box(post+Vector3(0,0.79,0.08),Vector3(0.103,0.11,0.02),Color("f88921"))
 			if d%4==0:
 				deco.box(a+x*5.83+Vector3.UP*0.32,Vector3(0.13,0.68,0.15),STEEL)
+				deco.box(a+x*5.635+Vector3.UP*0.54,Vector3(0.026,0.316,0.075),Color("68696a"))
+				for y: float in [0.46,0.62]:
+					deco.cylinder(a+x*5.611+Vector3.UP*y,x,0.028,0.027,0.027,Color("c1c1b7"),6)
 			for y: float in [0.46,0.62]:
 				var off := x*5.74+Vector3.UP*y
 				deco.beam(a+off,b+off,0.105,0.16,STEEL if y>0.5 else Color("676761"))
@@ -154,6 +158,7 @@ func _template(variant: int) -> Array:
 				var size := rng.randf_range(4,9)
 				_boulder(terrain,rock,size)
 			_grass(terrain,a,x)
+			_understory(trees,distant,a,x,d,variant)
 	_pole(deco,Vector3.ZERO)
 	# A pole at the midpoint keeps the wire inside this template.
 	_pole(deco,Vector3(0,0,-50))
@@ -161,6 +166,26 @@ func _template(variant: int) -> Array:
 	deco.box(sign_pos-Vector3(0,1.05,0.065),Vector3(0.081,1.4,0.08),STEEL)
 	deco.box(sign_pos,Vector3(1.75,0.82,0.075),Color("235962"))
 	return [road.to_mesh(),deco.to_mesh(),terrain.to_mesh(),trees.to_mesh(),distant.to_mesh()]
+
+
+func _understory(near_trees: RefCounted, far_trees: RefCounted, a: Vector3, x: Vector3, d: int, variant: int) -> void:
+	# Independent placement keeps the stage 04 forest and markers in place.
+	var seed_value := posmod(hash(Vector3i(variant,d,int(x.x))),1000)
+	var f := seed_value*0.001
+	var h := 9.0+11.0*f
+	var at := a+x*(34.0+f*12.0)-Vector3.UP*0.12
+	var axis := Vector3.RIGHT*(h*0.29)
+	var tint := Color("859d9d")
+	_foliage(near_trees,at,h,axis,f>0.5,tint)
+	_foliage(far_trees,at,h,axis,f>0.5,tint)
+	if f<0.34:
+		return
+	for k in 3:
+		var p := a+x*(7.45+f*4.2+k*0.73)-Vector3.FORWARD*k
+		var small := 0.8+f*(1.3+k*0.41)
+		var needles := Color("beb449") if seed_value%5==1 else Color("8b9968")
+		_foliage(near_trees,p,small,Vector3.RIGHT*small*0.39,false,needles)
+		_foliage(near_trees,p,small,Vector3.BACK*small*0.39,false,needles)
 
 
 func _pole(m: RefCounted, a: Vector3) -> void:

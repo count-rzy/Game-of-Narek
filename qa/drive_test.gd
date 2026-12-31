@@ -33,7 +33,7 @@ func capture(label: String) -> void:
 	if not OS.get_cmdline_user_args().has("--capture"):
 		return
 	await RenderingServer.frame_post_draw
-	var target := ProjectSettings.globalize_path("res://../build/stage-04/"+label+".png")
+	var target := ProjectSettings.globalize_path("res://../build/stage-05/"+label+".png")
 	DirAccess.make_dir_recursive_absolute(target.get_base_dir())
 	check(root.get_texture().get_image().save_png(target)==OK,"capture "+label)
 

@@ -95,6 +95,7 @@ func _ready() -> void:
 	glass.shader = preload("glass.gdshader")
 	glass.set_shader_parameter("pines",preload("terrain/conifers.png"))
 	rust.shader = preload("rust.gdshader")
+	rust.set_shader_parameter("forest",preload("terrain/conifers.png"))
 	chrome.shader = preload("trim.gdshader")
 	brake.shader = chrome.shader
 	brake.set_shader_parameter("lamps",true)

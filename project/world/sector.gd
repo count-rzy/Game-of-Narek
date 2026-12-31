@@ -14,11 +14,14 @@ var sign_label := Label3D.new()
 
 func _init() -> void:
 	paint.shader = Scenery
+	paint.set_shader_parameter("aggregate",preload("../art/terrain/asphalt_02_diff_1k.jpg"))
 	ground.shader = Asphalt
+	ground.set_shader_parameter("road_normal",preload("../art/terrain/asphalt_02_nor_gl_1k.jpg"))
 	ground.set_shader_parameter("aggregate",preload("../art/terrain/asphalt_02_diff_1k.jpg"))
 	vegetation.shader = preload("trees.gdshader")
 	vegetation.set_shader_parameter("crowns",preload("../art/terrain/conifers.png"))
 	forest_floor.shader = preload("terrain.gdshader")
+	forest_floor.set_shader_parameter("stone_normal",preload("../art/terrain/rock_face_nor_gl_1k.jpg"))
 	forest_floor.set_shader_parameter("soil",preload("../art/terrain/forest_floor_diff_1k.jpg"))
 	forest_floor.set_shader_parameter("cliff",preload("../art/terrain/rock_face_diff_1k.jpg"))
 	for i in 5:

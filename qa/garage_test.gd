@@ -50,7 +50,7 @@ func tap(key: String) -> void:
 
 
 func run() -> void:
-	directory = ProjectSettings.globalize_path("res://../build/stage-04/")
+	directory = ProjectSettings.globalize_path("res://../build/stage-05/")
 	DirAccess.make_dir_recursive_absolute(directory)
 	prefix = directory+"workshop-"+str(OS.get_process_id())+"-"
 	var legacy := ConfigFile.new()
