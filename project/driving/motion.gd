@@ -46,14 +46,16 @@ var gearing := 1.0
 var speed_limit := MAX_SPEED
 
 
-func configure(equipment: Dictionary) -> void:
+func configure(equipment: Dictionary, finish := 2) -> void:
 	torque = Catalog.value(equipment,"engine")
 	brake_gain = Catalog.value(equipment,"brakes")
 	tire_gain = Catalog.value(equipment,"tires")
 	spring_travel = Catalog.value(equipment,"suspension")
 	clutch_time = Catalog.value(equipment,"clutch")
 	gearing = Catalog.value(equipment,"gearbox")
-	speed_limit = MAX_SPEED*gearing
+	var health: float = [0.68,0.86,1.0][finish]
+	torque *= health
+	speed_limit = MAX_SPEED*gearing*health
 
 
 func _powertrain(dt: float, gas: bool, brake: bool) -> void:

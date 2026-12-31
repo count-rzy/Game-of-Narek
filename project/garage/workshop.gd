@@ -300,8 +300,8 @@ func _bay_ui() -> void:
 	_text(Vector2(x+136,bottom-21),["Ржавчина","Защита","Глянец"][ledger.restoration],19,TEXT,0,true)
 	if info>425:
 		draw_line(Vector2(x+302,bottom-61),Vector2(x+302,bottom-19),BORDER,1.5)
-		_text(Vector2(x+322,bottom-50),"ДЕТАЛЕЙ",13,MUTED,0,true)
-		_text(Vector2(x+322,bottom-21),"%d / 22" % ledger.owned.size(),20,TEXT,0,true)
+		_text(Vector2(x+322,bottom-50),"ЗАЕЗДЫ",13,MUTED,0,true)
+		_text(Vector2(x+322,bottom-21),str(ledger.runs),20,TEXT,0,true)
 	_button("drive",Rect2(end-231,bottom-80,231,80),"В заезд   →",HI,INK,24)
 
 
@@ -449,6 +449,12 @@ func _footer() -> void:
 	elif msg.is_empty() and action=="install":
 		msg = "Деталь уже куплена. Установка бесплатна."
 	elif msg.is_empty() and slot=="repair" and ledger.condition==100 and ledger.restoration==0:
-		msg = "Зарабатывайте монеты в заездах."
+		msg = "Для зачёта проедьте 500 м и нажмите флаг."
+	var need := ledger.required_runs(slot,_part()[0]) if action in ["buy","restore"] else 0
+	if need>ledger.runs:
+		key = ""
+		live = false
+		caption = "Заезды от 500 м   ·   %d / %d" % [ledger.runs,need]
+		msg = "Завершайте поездки флагом без аварии."
 	_text(right+Vector2(212,579),msg,16,ERROR if ledger.save_failed else (MINT if not status.is_empty() else MUTED),1)
 	_button(key,Rect2(right+Vector2(20,593),Vector2(384,59)),caption,HI if live else RAISED,INK if live else MUTED,20)

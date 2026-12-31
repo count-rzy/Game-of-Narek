@@ -31,6 +31,30 @@ var save_failed := false
 var owned := []
 var installed := Catalog.valid_fit([], {})
 var restoration := 0
+var runs := 0
+var lost := 0
+var active := false
+const RUN_DISTANCE := 500.0
+
+
+func required_runs(slot: String, id: String) -> int:
+	if slot=="restore":
+		return 2 if id=="clean" else 5
+	if slot in Catalog.SECTIONS[2][1]:
+		return 3 if id==Catalog.PARTS[slot][1][0] else 8
+	if slot in ["aero","rims","lights"] and id==Catalog.PARTS[slot][2][0]:
+		return 4
+	return 0
+
+
+func bank(distance: float) -> void:
+	if not active:
+		return
+	active = false
+	result = "Заезд завершён"
+	if distance>=RUN_DISTANCE:
+		runs += 1
+	save()
 
 
 func open(prefix: String) -> void:
@@ -43,17 +67,18 @@ func open(prefix: String) -> void:
 		owned = data.get("owned",[])
 		installed = Catalog.valid_fit(owned,data.get("installed",{}))
 		restoration = data.get("finish",0)
+		runs = data.get("runs",0)
 
 
 func save() -> bool:
 	if store:
-		save_failed = not store.write(balance,left,right,owned,installed,restoration)
+		save_failed = not store.write(balance-(earned if active else 0),left,right,owned,installed,restoration,runs)
 	return not save_failed
 
 
 func buy(slot: String, id: String) -> bool:
 	var part := Catalog.item(slot,id)
-	if part.is_empty() or Catalog.owns(owned,slot,id) or balance<part[2]:
+	if active or part.is_empty() or Catalog.owns(owned,slot,id) or balance<part[2] or runs<required_runs(slot,id):
 		return false
 	balance -= part[2]
 	owned.append(slot+"/"+id)
@@ -76,7 +101,7 @@ func install(slot: String, id: String) -> bool:
 
 
 func restore(level: int) -> bool:
-	if level!=restoration+1 or level>=Catalog.SERVICE.size():
+	if active or level!=restoration+1 or level>=Catalog.SERVICE.size() or runs<required_runs("restore",Catalog.SERVICE[level][0]):
 		return false
 	var cost: int = Catalog.SERVICE[level][2]
 	if balance<cost:
@@ -91,6 +116,10 @@ func restore(level: int) -> bool:
 
 
 func begin() -> void:
+	if active:
+		balance -= earned
+	active = true
+	lost = 0
 	base = 0
 	fast = 0
 	passes = 0
@@ -135,7 +164,6 @@ func advance(dt: float, metres: float, speed: float) -> void:
 		fast_seconds = 0.0
 	if earned>previous:
 		balance += earned-previous
-		save()
 
 
 func close_pass() -> void:
@@ -144,7 +172,6 @@ func close_pass() -> void:
 	passes += PASS_REWARD
 	balance += PASS_REWARD
 	_notify("+%d  •  Близкий обгон" % PASS_REWARD)
-	save()
 
 
 func impact(side: int, strength: float, critical: bool) -> void:
@@ -160,6 +187,9 @@ func impact(side: int, strength: float, critical: bool) -> void:
 	impact_time = 0.58
 	_notify("Удар  −%d%%" % last_damage)
 	if condition==0:
+		lost = mini(balance,earned)
+		balance -= lost
+		active = false
 		result = "Авария"
 	save()
 
@@ -170,7 +200,7 @@ func repair_price() -> int:
 
 func repair() -> bool:
 	var price := repair_price()
-	if price<=0 or price>balance:
+	if price<=0 or price>balance-(earned if active else 0):
 		return false
 	var old_left := left
 	var old_right := right

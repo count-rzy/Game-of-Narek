@@ -17,18 +17,18 @@ var next_number := 0
 
 
 func _ready() -> void:
-	for i in 4:
+	for i in 6:
 		var car := Vehicle.new()
-		car.build(i)
+		car.build(i%4)
 		vehicles.append(car)
 		add_child(car)
 	reset()
 
 
 func reset() -> void:
-	next_number = 4
+	next_number = vehicles.size()
 	for i in vehicles.size():
-		vehicles[i].place(133.0+254.0*i,1 if i%2==0 else -1)
+		vehicles[i].place(133.0+232.0*i-6.0*i*i,1 if i%2==0 else -1)
 
 
 func _recycle(d: float) -> void:
@@ -36,7 +36,7 @@ func _recycle(d: float) -> void:
 	var last := vehicles.back() as Vehicle
 	if first.distance<d-16.0:
 		vehicles.pop_front()
-		var spacing := 222+posmod(hash(next_number),64)
+		var spacing := roundi(lerpf(210,132,density))+posmod(hash(next_number),26)
 		first.place(last.distance+spacing,-last.lane)
 		vehicles.push_back(first)
 		next_number += 1
@@ -47,7 +47,11 @@ func _recycle(d: float) -> void:
 		vehicles.push_front(last)
 
 
+var density := 0.0
+
+
 func advance(dt: float, m: Motion, ledger: Ledger) -> void:
+	density = smoothstep(0.0,100.0,ledger.moving_seconds)
 	for other in vehicles:
 		other.distance += SPEED*dt
 	_recycle(m.distance)

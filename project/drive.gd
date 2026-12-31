@@ -101,7 +101,7 @@ func pause_drive() -> void:
 func finish_drive() -> void:
 	if not ledger.result.is_empty():
 		return
-	ledger.result = "Заезд завершён"
+	ledger.bank(motion.distance)
 	if OS.is_debug_build():
 		print("NAREK_SUMMARY ",ledger.balance," ",ledger.condition)
 	stopped = true
@@ -164,7 +164,7 @@ func restart() -> void:
 	car.equip(ledger.installed,ledger.restoration,false)
 	traffic.reset()
 	motion = Motion.new()
-	motion.configure(ledger.installed)
+	motion.configure(ledger.installed,ledger.restoration)
 	stopped = false
 	car.spin = 0.0
 	hud.clear_input()

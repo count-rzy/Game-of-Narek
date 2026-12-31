@@ -235,7 +235,7 @@ func _wallet(o: Vector2) -> void:
 	_panel(Rect2(o,Vector2(292,98)),INK,Color.TRANSPARENT,16)
 	_coin(o+Vector2(30,28))
 	_text(o+Vector2(55,37),str(ledger.balance),26,WHITE,false,true)
-	_text(o+Vector2(216,34),"+%d" % ledger.earned,18,AMBER,true,true)
+	_text(o+Vector2(216,34),"Риск  %d" % ledger.earned,17,AMBER,true,true)
 	_text(o+Vector2(16,66),"СОСТОЯНИЕ",14,SOFT,false,true)
 	var colour := RED if ledger.condition<45 else Color("79d8b0")
 	_text(o+Vector2(246,68),"%d%%" % ledger.condition,18,colour,true,true)
@@ -254,18 +254,24 @@ func _summary() -> void:
 	draw_line(o+Vector2(24,137),o+Vector2(376,137),BORDER,1)
 	var labels := ["Движение","Скорость","Близкие обгоны","За заезд"]
 	var amounts := [ledger.base,ledger.fast,ledger.passes,ledger.earned]
+	if ledger.result=="Авария":
+		labels[3]="Потеряно"
+	elif not results:
+		labels[3]="Под риском"
 	for i in 4:
 		var y := 168+i*32
 		var col := AMBER if i==3 else WHITE
 		_text(o+Vector2(26,y),labels[i],19,col,false,i==3)
-		_text(o+Vector2(325,y),"+%d" % amounts[i],20,col,true,true)
+		var loss := i==3 and ledger.result=="Авария"
+		_text(o+Vector2(325,y),("−" if loss else "+")+str(amounts[i]),20,RED if loss else col,true,true)
 	draw_line(o+Vector2(24,282),o+Vector2(376,282),BORDER,1)
 	_coin(o+Vector2(38,308))
 	_text(o+Vector2(60,316),str(ledger.balance),22,AMBER,false,true)
 	_text(o+Vector2(271,315),"Кузов  %d%%" % ledger.condition,18,WHITE,true)
 	var cost := ledger.repair_price()
-	var affordable := cost<=ledger.balance and cost>0
-	var hint := "Ремонт  •  %d мон." % cost if affordable else "Не хватает %d мон." % (cost-ledger.balance)
+	var bank := ledger.balance-(ledger.earned if ledger.active else 0)
+	var affordable := cost<=bank and cost>0
+	var hint := "Ремонт  •  %d мон." % cost if affordable else "Не хватает %d мон." % (cost-bank)
 	if cost==0:
 		hint = "Машина исправна"
 	elif ledger.condition==0 and not affordable:
@@ -274,6 +280,11 @@ func _summary() -> void:
 		_text(o+Vector2(201,348),"Сохранение недоступно",16,RED,true,true)
 	elif ledger.condition==0 and affordable:
 		_text(o+Vector2(201,348),"Без ремонта старт с 30%",16,SOFT,true)
+	elif ledger.result!="Авария":
+		var info := "Авария сжигает доход заезда"
+		if results:
+			info = "Зачтено заездов: %d" % ledger.runs if state.distance>=500 else "Монеты сохранены • до зачёта нужно 500 м"
+		_text(o+Vector2(201,348),info,15,AMBER,true)
 	_menu_button("repair",hint,Color("1c2b34"),WHITE if affordable else SOFT)
 	_menu_button("continue","Новый заезд" if results else "Продолжить",AMBER,Color("1b2024"))
 	_menu_button("finish","В гараж" if results else "Завершить заезд",Color("253944"),WHITE)

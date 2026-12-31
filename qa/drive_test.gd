@@ -33,7 +33,7 @@ func capture(label: String) -> void:
 	if not OS.get_cmdline_user_args().has("--capture"):
 		return
 	await RenderingServer.frame_post_draw
-	var target := ProjectSettings.globalize_path("res://../build/stage-05/"+label+".png")
+	var target := ProjectSettings.globalize_path("res://../build/progression/"+label+".png")
 	DirAccess.make_dir_recursive_absolute(target.get_base_dir())
 	check(root.get_texture().get_image().save_png(target)==OK,"capture "+label)
 
@@ -108,6 +108,8 @@ func run() -> void:
 	await check_economy()
 	check_physics()
 	check_seams()
+	game.ledger.restoration = 2
+	game.restart()
 	await long_run()
 	if not failed:
 		print("DRIVE_TEST_OK")
@@ -201,7 +203,8 @@ func long_run() -> void:
 		if game.stopped:
 			check(false,"unexpected crash at "+str(m.distance))
 			return
-		if gap<30 or gap>124:
+		# Measure settled lane tracking only during the actual overtake.
+		if absf(gap)<10:
 			max_error = maxf(max_error,absf(m.x-guide.centre(m.distance)-lane*2.4))
 		if m.distance>=1200 and not old_finish:
 			check(not game.stopped,"keep driving past former finish")
@@ -232,7 +235,7 @@ func long_run() -> void:
 	print("Route %.1f m in %.1f s, edge frames %d, lane deviation %.2f m, nodes %d, longest CPU boundary tick %d us" % [game.motion.distance,game.motion.elapsed,edge_hits,max_error,nodes,max_recycle_us])
 	check(game.motion.distance>=20000 and old_finish and previous==200,"200 consecutive sectors")
 	check(edge_hits==0,"long drive without hitting edge")
-	check(max_error<2.4 and encounters>25 and game.ledger.hits==0,"safe lane changes through traffic")
+	check(max_error<2.4 and encounters>80 and game.ledger.hits==0,"safe lane changes through traffic")
 	print("Lane changes: ",encounters,"  credits ",game.ledger.earned)
 	await capture("km-20")
 	touch(3,"end",true)
@@ -246,20 +249,22 @@ func check_economy() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://../build"))
 	var wallet := preload("res://economy/ledger.gd").new()
 	wallet.open(path)
+	wallet.balance = 10
+	wallet.begin()
 	var dt := 1.0/60
 	for i in 59:
 		wallet.advance(dt,0.1,6)
-	check(wallet.balance==0,"no early coin")
+	check(wallet.balance==10,"no early coin")
 	for i in 120:
 		wallet.advance(dt,0.0,0.0)
 	wallet.advance(dt,0.1,6)
-	check(wallet.balance==1,"fraction survives standing still")
+	check(wallet.balance==11,"fraction survives standing still")
 	for i in 540:
 		wallet.advance(dt,0.2,12)
 	for i in 300:
 		wallet.advance(dt,0.0,0.0)
 	wallet.impact(-1,25,true)
-	check(wallet.balance==10 and wallet.earned==10,"ten seconds, five stopped, crash")
+	check(wallet.balance==10 and wallet.lost==10 and wallet.runs==0,"only current income lost")
 	var restored := preload("res://economy/ledger.gd").new()
 	restored.open(path)
 	check(restored.condition==0,"wreck retained in garage")
@@ -269,12 +274,14 @@ func check_economy() -> void:
 	for i in 180:
 		restored.advance(dt,0.6,36)
 	check(restored.fast==1 and restored.base==3 and restored.balance==7,"speed tier")
+	restored.bank(499)
 	var saved := preload("res://economy/ledger.gd").new()
 	saved.open(path)
 	check(saved.balance==7 and saved.condition==100,"reload repaired state")
 	for i in 2:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path+str(i)+".cfg"))
 	var ledger = game.ledger
+	ledger.balance += 40
 	game.restart()
 	var before: int = ledger.balance
 	tick(180)
@@ -290,12 +297,12 @@ func check_economy() -> void:
 	touch(0,"gas",true)
 	tick(240)
 	await capture("approach")
-	tick(560)
+	tick(990)
 	check(game.stopped and ledger.result=="Авария" and ledger.condition==0,"fast collision ends run")
 	var after: int = ledger.balance
 	await capture("crash")
 	tick(240)
-	check(after==ledger.balance and after==before+ledger.earned,"no loss or double credit")
+	check(after==ledger.balance and after==before and ledger.lost==ledger.earned and ledger.lost>0,"crash forfeits exactly one run")
 	touch(0,"repair",true)
 	check(ledger.condition==100 and ledger.balance==after-10,"repair on result screen")
 	touch(0,"continue",true)

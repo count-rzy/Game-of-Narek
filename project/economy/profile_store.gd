@@ -30,11 +30,12 @@ func load_state() -> Dictionary:
 				continue
 			revision = next
 			best = {"balance":coins,"left":left,"right":right,"owned":owned,
-				"installed":installed,"finish":clampi(finish,0,2)}
+				"installed":installed,"finish":clampi(finish,0,2),
+				"runs":maxi(0,int(file.get_value("garage","runs",0)))}
 	return best
 
 
-func write(balance: int, left: int, right: int, owned: Array, installed: Dictionary, finish: int) -> bool:
+func write(balance: int, left: int, right: int, owned: Array, installed: Dictionary, finish: int, runs: int) -> bool:
 	var file := ConfigFile.new()
 	var next := revision+1
 	file.set_value("wallet","schema",2)
@@ -45,6 +46,7 @@ func write(balance: int, left: int, right: int, owned: Array, installed: Diction
 	file.set_value("garage","owned",owned)
 	file.set_value("garage","installed",installed)
 	file.set_value("garage","finish",finish)
+	file.set_value("garage","runs",runs)
 	file.set_value("garage","complete",next)
 	if file.save(prefix+str(next%2)+".cfg")!=OK:
 		return false
