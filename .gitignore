@@ -1,0 +1,11 @@
+/.local/
+/Godot*.zip
+/build/
+**/.godot/
+**/export_credentials.cfg
+*.keystore
+*.jks
+*.apk
+*.aab
+*.pck
+*.log

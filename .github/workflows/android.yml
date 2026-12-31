@@ -1,0 +1,83 @@
+name: Android APK
+on:
+  push:
+    branches: [main, stage-01]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install verified Godot 4.8 and matching Android templates
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable" build
+          cd "$RUNNER_TEMP"
+          base="https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable"
+          curl -fsSL --retry 3 "${base}_linux.x86_64.zip" -o editor.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  editor.zip" | sha256sum -c -
+          unzip -q editor.zip
+          mv Godot_v4.8-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          curl -fsSL --retry 3 "${base}_export_templates.tpz" -o templates.tpz
+          echo "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78  templates.tpz" | sha256sum -c -
+          unzip -jq templates.tpz 'templates/android*.apk' -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+      - name: Import and test touch steering, pause, braking and full run
+        run: |
+          set -euo pipefail
+          godot --headless --path project --import 2>&1 | tee build/import.log
+          godot --headless --path project --script ../qa/drive_test.gd 2>&1 | tee build/test.log
+          grep -q DRIVE_TEST_OK build/test.log
+          if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{import,test}.log; then exit 1; fi
+      - name: Export and verify debug APK
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          settings="$HOME/.config/godot/editor_settings-4.8.tres"
+          mkdir -p "$(dirname "$settings")"
+          key="$RUNNER_TEMP/android-debug.keystore"
+          keytool -genkeypair -noprompt -keystore "$key" -alias androiddebugkey -storepass android -keypass android -dname 'CN=Android Debug,O=Android,C=US' -keyalg RSA -keysize 2048 -validity 10000
+          cat > "$settings" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$key"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          godot --headless --path project --export-debug Android ../build/Game-of-Narek.apk 2>&1 | tee build/export.log
+          cd build
+          sdk_tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$sdk_tools" verify --verbose --print-certs Game-of-Narek.apk
+          unzip -Z1 Game-of-Narek.apk > contents.txt
+          grep -q '^lib/arm64-v8a/libgodot_android.so' contents.txt
+          grep -q '^lib/x86_64/libgodot_android.so' contents.txt
+          sha256sum Game-of-Narek.apk > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Game-of-Narek-Android
+          if-no-files-found: error
+          path: |
+            build/Game-of-Narek.apk
+            build/SHA256SUMS
+      - name: Boot Android and exercise touchscreen
+        run: bash qa/android_smoke.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Android-checks
+          path: |
+            build/*.log
+            build/*.png
