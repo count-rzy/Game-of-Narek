@@ -39,15 +39,15 @@ adb install -r build/Game-of-Narek.apk
 pkg=com.countrzy.gameofnarek
 activity=$(adb shell cmd package resolve-activity --brief "$pkg" | tail -1 | tr -d '\r')
 adb shell am start -W -n "$activity"
-timeout 90 bash -c 'until adb logcat -d | grep -F "NAREK_READY"; do sleep 2; done'
-sleep 12
+timeout 150 bash -c 'until adb logcat -d -s godot:V | grep -F "NAREK_RENDERED"; do sleep 2; done'
+sleep 3
 adb exec-out screencap -p > build/android-start.png
 adb shell input swipe 880 455 880 455 8500 &
 gas_pid=$!
 sleep 6
 adb exec-out screencap -p > build/android-drive.png
 wait "$gas_pid"
-adb shell input swipe 171 474 171 474 560
+adb shell input swipe 212 474 212 474 560
 adb exec-out screencap -p > build/android-steer.png
 adb shell input swipe 789 474 789 474 6200 &
 brake_pid=$!
@@ -63,7 +63,7 @@ saved=$(adb logcat -d -s godot:V | awk '/NAREK_SUMMARY / {print $(NF-1), $NF}' |
 test "${saved%% *}" -gt 0
 adb shell am force-stop "$pkg"
 adb shell am start -W -n "$activity"
-timeout 90 bash -c 'until [[ $(adb logcat -d -s godot:V | grep -c NAREK_PROFILE) -ge 2 ]]; do sleep 2; done'
+timeout 150 bash -c 'until [[ $(adb logcat -d -s godot:V | grep -c NAREK_RENDERED) -ge 2 ]]; do sleep 2; done'
 restored=$(adb logcat -d -s godot:V | awk '/NAREK_PROFILE / {print $(NF-1), $NF}' | tail -1)
 test "$saved" = "$restored"
 sleep 6

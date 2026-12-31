@@ -15,10 +15,18 @@ void fragment() {
 	float scars = smoothstep(0.81,0.96,sin(local.y*186.0+local.x*17.0+patchiness))*max(patchiness,0.0);
 	float bent = smoothstep(0.035,0.25,damage)*smoothstep(0.27,0.71,abs(local.x));
 	ALBEDO = mix(COLOR.rgb,COLOR.rgb*0.18+scars*vec3(0.33,0.35,0.34),bent);
-	ROUGHNESS = mix(0.34,0.81,bent);
-	METALLIC = 0.36;
+	float bright = smoothstep(0.16,0.55,COLOR.g);
+	vec3 ray = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+	float rim = 0.15+smoothstep(-0.21,0.35,ray.y)*0.85;
+	float strip = 0.5+0.5*sin(local.y*46.0+sin(local.x*0.6));
+	ALBEDO *= mix(1.0,0.59+0.36*strip,bright);
+	EMISSION = bright*rim*(0.075+0.22*strip)*vec3(0.83,0.91,1.0)*(1.0-bent);
+	ROUGHNESS = mix(0.49-0.27*bright,0.81,bent);
+	METALLIC = 0.23+0.49*bright;
 	if(lamps) {
 		ALBEDO *= 1.0-0.95*bent;
-		EMISSION = vec3(0.96,0.015,0.002)*(0.12+2.8*braking)*(1.0-bent);
+		float ring = abs(length(vec2(abs(abs(local.x)-0.567)-0.135,local.y-0.712))-0.081);
+		float reflector = 1.0-smoothstep(0.003,0.021,ring);
+		EMISSION = vec3(1.0,0.012,0.001)*(0.06+0.42*reflector+braking*(1.0+3.0*reflector))*(1.0-bent);
 	}
 }

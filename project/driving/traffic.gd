@@ -100,3 +100,5 @@ func sync(origin: int, d: float) -> void:
 		var h := path.height_at(other.distance)
 		other.position = Vector3(Profile.sample(path.bend,t)+other.lane*LANE,h,origin*Profile.SPAN-other.distance)
 		other.rotation = Vector3(atan(Profile.slope(path.rise,t)),-atan(Profile.slope(path.bend,t)),0.0)
+		if gap<48:
+			other.pose()

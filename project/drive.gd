@@ -43,6 +43,10 @@ func _ready() -> void:
 	print_debug("NAREK_READY")
 	if OS.is_debug_build():
 		print("NAREK_PROFILE ",ledger.balance," ",ledger.condition)
+		if OS.get_name()=="Android":
+			for frame in 5:
+				await RenderingServer.frame_post_draw
+			print("NAREK_RENDERED")
 
 
 func _notification(what: int) -> void:
