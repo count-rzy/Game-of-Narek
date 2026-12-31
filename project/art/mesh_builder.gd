@@ -59,7 +59,7 @@ static func paint(rough := 0.9, metal := 0.0) -> StandardMaterial3D:
 	return mat
 
 
-func bake(parent: Node3D, label: String, material: Material = null, shadow := true) -> MeshInstance3D:
+func to_mesh() -> ArrayMesh:
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)
 	data[Mesh.ARRAY_VERTEX] = verts
@@ -68,9 +68,13 @@ func bake(parent: Node3D, label: String, material: Material = null, shadow := tr
 	data[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+	return mesh
+
+
+func bake(parent: Node3D, label: String, material: Material = null, shadow := true) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.name = label
-	node.mesh = mesh
+	node.mesh = to_mesh()
 	node.material_override = material if material else paint()
 	if not shadow:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

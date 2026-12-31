@@ -144,10 +144,10 @@ func _make_wheel(centre: Vector3, s: float) -> void:
 	mesh.bake(wheel,"Wheel",MeshBatch.paint(0.65,0.16))
 
 
-func pose(travel: float, steer: float, acceleration: float, speed: float, stopping: bool) -> void:
+func pose(travel: float, wheel_angle: float, roll: float, pitch: float, stopping: bool) -> void:
 	spin = fmod(spin-travel/0.34,TAU)
 	for w in wheels:
-		w.rotation = Vector3(spin, -steer*0.37 if w.position.z<0 else 0.0, 0.0)
-	shell.rotation.z = steer*minf(speed*0.002,0.048)
-	shell.rotation.x = acceleration*0.0025
+		w.rotation = Vector3(spin, -wheel_angle if w.position.z<0 else 0.0, 0.0)
+	shell.rotation.z = roll
+	shell.rotation.x = pitch
 	brake.emission_energy_multiplier = 2.7 if stopping else 0.18

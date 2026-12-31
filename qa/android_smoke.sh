@@ -47,6 +47,8 @@ gas_pid=$!
 sleep 6
 adb exec-out screencap -p > build/android-drive.png
 wait "$gas_pid"
+adb shell input swipe 171 474 171 474 560
+adb exec-out screencap -p > build/android-steer.png
 adb shell input swipe 789 474 789 474 6200 &
 brake_pid=$!
 sleep 3
@@ -55,5 +57,6 @@ wait "$brake_pid"
 adb shell pidof "$pkg"
 adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.log
 grep -F NAREK_MOVING build/android.log
+grep -F NAREK_STEERING build/android.log
 grep -F NAREK_BRAKING build/android.log
 if grep -E 'SCRIPT ERROR|FATAL EXCEPTION|Parse Error' build/android.log; then exit 1; fi

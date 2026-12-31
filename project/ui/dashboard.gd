@@ -3,7 +3,6 @@ extends Control
 signal toggle_pause
 signal reset
 
-const Road = preload("../world/road.gd")
 const AMBER := Color("ffbd52")
 const WHITE := Color("fff7e7")
 const SOFT := Color("cbd3d4")
@@ -13,7 +12,6 @@ var fingers := {}
 var buttons := {}
 var state
 var paused := false
-var complete := false
 var safe := Rect2()
 
 
@@ -93,11 +91,23 @@ func _contact(index: int, p: Vector2, down: bool, initial: bool) -> void:
 				return
 
 
-func present(motion, stopped: bool, finished: bool) -> void:
+func present(motion, stopped: bool) -> void:
 	state = motion
 	paused = stopped
-	complete = finished
 	queue_redraw()
+
+
+func _distance() -> String:
+	if state.distance < 1000:
+		return "%03d м" % int(state.distance)
+	return ("%.2f км" % (floorf(state.distance/10.0)/100.0)).replace(".",",")
+
+
+func _time() -> String:
+	var seconds := int(state.elapsed)
+	if seconds<3600:
+		return "%02d:%02d" % [seconds/60,seconds%60]
+	return "%d:%02d:%02d" % [seconds/3600,seconds/60%60,seconds%60]
 
 
 func _panel(r: Rect2, bg: Color, outline := BORDER, radius := 17) -> void:
@@ -123,14 +133,15 @@ func _draw() -> void:
 	var origin := safe.position+Vector2(34,24)
 	_panel(Rect2(origin,Vector2(286,80)),INK,Color(1,1,1,0.12),14)
 	draw_rect(Rect2(origin+Vector2(15,15),Vector2(5,49)),AMBER)
-	_text(origin+Vector2(33,30),"N A R E K    /    0 1",17,AMBER,false,true)
+	_text(origin+Vector2(33,30),"N A R E K    /    0 2",17,AMBER,false,true)
 	_text(origin+Vector2(32,61),"Горный перевал",23,WHITE,false,true)
 	var bar := Vector2(size.x*0.5-160,origin.y+7)
 	_panel(Rect2(bar,Vector2(320,60)),INK,Color.TRANSPARENT,12)
-	_text(bar+Vector2(18,30),"%04d м" % int(state.distance),21,WHITE,false,true)
-	_text(bar+Vector2(222,30),"1 200 м",20,SOFT)
-	draw_rect(Rect2(bar+Vector2(18,43),Vector2(284,4)),BORDER)
-	draw_rect(Rect2(bar+Vector2(18,43),Vector2(284*state.distance/Road.LENGTH,4)),AMBER)
+	_text(bar+Vector2(18,20),"ПРОБЕГ",13,AMBER,false,true)
+	_text(bar+Vector2(18,47),_distance(),22,WHITE,false,true)
+	draw_line(bar+Vector2(171,12),bar+Vector2(171,48),BORDER,1.5)
+	_text(bar+Vector2(193,20),"ВРЕМЯ",13,AMBER,false,true)
+	_text(bar+Vector2(193,47),_time(),22,WHITE,false,true)
 	var driver := controls()
 	for key in ["left","right","brake","gas"]:
 		var r: Rect2 = buttons[key]
@@ -150,9 +161,11 @@ func _draw() -> void:
 	var dial := Vector2(size.x/2,safe.end.y-83)
 	_panel(Rect2(dial-Vector2(100,54),Vector2(200,106)),INK,Color.TRANSPARENT,20)
 	_text(dial+Vector2(-23,13),"%03d" % roundi(state.speed*3.6),52,WHITE,true,true)
-	_text(dial+Vector2(55,10),"км/ч",17,AMBER,true)
+	_text(dial+Vector2(55,-9),"D%d" % state.gear,20,AMBER,true,true)
+	_text(dial+Vector2(55,13),"км/ч",15,SOFT,true)
 	for i in 20:
-		draw_rect(Rect2(dial+Vector2(-83+i*8.4,28),Vector2(6,7)),AMBER if i*2.4<state.speed else BORDER)
+		var color := AMBER if i<17 else Color("ff7250")
+		draw_rect(Rect2(dial+Vector2(-83+i*8.4,28),Vector2(6,7)),color if i<state.revs*20 else BORDER)
 	if state.elapsed==0.0 and not paused:
 		var info := "Удерживайте ГАЗ для старта" if OS.get_name()=="Android" else "W A S D   /   стрелки   •   Пробел — тормоз"
 		var hint := bar+Vector2(160,107)
@@ -161,10 +174,10 @@ func _draw() -> void:
 	if paused:
 		draw_rect(Rect2(Vector2.ZERO,size),Color(0.018,0.03,0.045,0.72))
 		var mid := size*0.5
-		_text(mid+Vector2(0,-59),"ФИНИШ" if complete else "ПАУЗА",50,WHITE,true,true)
-		_text(mid+Vector2(0,-16),"%d м     /     %.2f с" % [int(state.distance),state.elapsed],23,SOFT,true)
+		_text(mid+Vector2(0,-59),"ПАУЗА",50,WHITE,true,true)
+		_text(mid+Vector2(0,-16),_distance()+"     /     "+_time(),23,SOFT,true)
 		_panel(buttons["continue"],AMBER,AMBER)
-		_text(mid+Vector2(0,69),"Ещё заезд" if complete else "Продолжить",24,INK,true,true)
+		_text(mid+Vector2(0,69),"Продолжить",24,INK,true,true)
 	for key in ["restart","pause"]:
 		var rect: Rect2 = buttons[key]
 		_panel(rect,INK,BORDER)

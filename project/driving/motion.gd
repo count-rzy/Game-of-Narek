@@ -1,43 +1,114 @@
 extends RefCounted
-## State in metres and seconds. Steering sets a target heading, not a lane.
-const Road = preload("../world/road.gd")
-const MAX_SPEED := 48.0
+## Fixed-step arcade model. Positions in metres, velocity in m/s, yaw in radians.
+const Profile = preload("../world/profile.gd")
+const MAX_SPEED := 52.0
+const HALF_CAR := 1.03
+const SHIFTS := [0.0, 11.8, 21.7, 32.2, 42.8, 54.0]
+const PULL := [0.0, 7.25, 6.6, 5.65, 4.6, 3.65]
+const GRIP := 14.5
+const BRAKE_FORCE := 10.9
+
+var path := Profile.new()
 var x := 2.4
 var distance := 0.0
 var speed := 0.0
+var lateral := 0.0
 var steer := 0.0
 var heading := 0.0
 var acceleration := 0.0
+var side_acceleration := 0.0
 var elapsed := 0.0
 var travelled := 0.0
 var braking := false
 var at_edge := false
+var shoulder := 0.0
+var gear := 1
+var revs := 0.0
+var throttle := 0.0
+var brake_pressure := 0.0
+var shift_time := 0.0
+var grade := 0.0
+var roll := 0.0
+var pitch := 0.0
+var roll_velocity := 0.0
+var pitch_velocity := 0.0
+
+
+func _powertrain(dt: float, gas: bool, brake: bool) -> void:
+	braking = brake
+	throttle = move_toward(throttle,1.0 if gas and not brake else 0.0,dt*(5.5 if gas else 8.0))
+	brake_pressure = move_toward(brake_pressure,1.0 if brake else 0.0,dt*9.0)
+	shift_time = maxf(0.0,shift_time-dt)
+	if gear<5 and speed>=SHIFTS[gear] and shift_time==0.0:
+		gear += 1
+		shift_time = 0.16
+	elif gear>1 and speed<SHIFTS[gear-1]-2.8:
+		gear -= 1
+		shift_time = 0.0
+	revs = clampf(speed/SHIFTS[gear],0.13,1.0)
+	var drive: float = throttle*PULL[gear]*(0.88+0.12*sin(PI*revs))
+	if brake:
+		drive = 0.0
+	elif shift_time>0.0:
+		drive *= 0.18
+	var drag := 0.37+0.00105*speed*speed+0.7*(1.0-throttle)
+	var stopping := brake_pressure*BRAKE_FORCE*(1.0-0.24*shoulder)
+	var gravel := shoulder*(0.8+0.21*speed)
+	speed = clampf(speed+dt*(drive-drag-stopping-gravel-9.81*grade),0.0,MAX_SPEED)
 
 
 func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
-	if distance >= Road.LENGTH:
-		return
-	steer = move_toward(steer,turn,dt*(7.5 if turn==0.0 else 3.65))
-	braking = brake
-	var previous := speed
+	var t := path.locate(distance)
+	grade = Profile.slope(path.rise,t)
+	var slope := Profile.slope(path.bend,t)
+	var offset := x-Profile.sample(path.bend,t)
+	shoulder = smoothstep(Profile.WIDTH-HALF_CAR-0.32,Profile.EDGE-HALF_CAR,absf(offset))
+	var v0 := speed
+	var side0 := lateral
+	_powertrain(dt,gas,brake)
+	var forward_speed := (speed+v0)*0.5
 	var ratio := speed/MAX_SPEED
-	if braking:
-		speed = move_toward(speed,0.0,dt*13.8)
-	elif gas:
-		speed = minf(speed+dt*(7.1-5.4*ratio*ratio),MAX_SPEED)
-	else:
-		speed = move_toward(speed,0.0,dt*(1.9+2.6*ratio))
-	var target := -steer*lerpf(0.70,0.255,ratio)*minf(1.0,speed/3.0)
-	heading = lerpf(heading,target,1.0-exp(-11.0*dt))
-	travelled = speed*dt
-	distance = minf(Road.LENGTH,distance+cos(heading)*travelled)
-	x -= sin(heading)*travelled
-	var offset := x-Road.centre(distance)
-	at_edge = absf(offset) >= Road.EDGE-1.03
+	# The wheel winds up progressively. Small taps only trim the line at speed.
+	var winding := 4.8-1.55*ratio if turn!=0 else 6.6
+	steer = move_toward(steer,clampf(turn,-1,1),dt*winding)
+	var angle := lerpf(0.68,0.225,sqrt(ratio))*steer
+	var assist := atan(slope)*0.42*(1.0-absf(steer)*0.45)
+	var target := -(angle+assist)*minf(speed/2.2,1.0)
+	heading = lerpf(heading,target,1.0-exp(-dt*(12.0-3.4*ratio)))
+	# Reserve part of the tyre grip for braking. The chassis can point into a
+	# corner before the velocity vector catches up, especially on gravel.
+	var grip := GRIP*(1.0-0.45*shoulder)*(1.0-0.29*brake_pressure)
+	lateral = move_toward(lateral,-sin(heading)*speed,grip*dt)
+	lateral = clampf(lateral,-speed*0.69,speed*0.69)
+	var sideways := (side0+lateral)*0.5
+	var along := sqrt(maxf(0.0,forward_speed*forward_speed-sideways*sideways))
+	travelled = forward_speed*dt
+	distance += along*dt/sqrt(1.0+grade*grade)
+	x += sideways*dt
+	# Contain the car on the shoulder. Clear only the outward component so
+	# counter-steering recovers control immediately without a sticky edge.
+	t = path.locate(distance)
+	var centre := Profile.sample(path.bend,t)
+	var limit := Profile.EDGE-HALF_CAR
+	at_edge = absf(x-centre)>=limit
 	if at_edge:
-		x = Road.centre(distance)+signf(offset)*(Road.EDGE-1.03)
-		speed = move_toward(speed,0.0,dt*minf(speed*0.8,16))
-		heading *= exp(-dt*12.0)
-	acceleration = lerpf(acceleration,clampf((speed-previous)/dt,-15,8),1.0-exp(-9*dt))
-	if distance>0.0:
+		var outward := signf(x-centre)
+		x = centre+outward*limit
+		var verge_velocity := Profile.slope(path.bend,t)*along
+		var impact := maxf(0.0,(lateral-verge_velocity)*outward)
+		lateral -= impact*outward
+		speed = maxf(0.0,speed-impact*0.27)
+		heading = lerpf(heading,-atan(Profile.slope(path.bend,t)),1.0-exp(-18*dt))
+	acceleration = lerpf(acceleration,clampf((speed-v0)/dt,-15,8),1.0-exp(-12*dt))
+	side_acceleration = lerpf(side_acceleration,clampf((lateral-side0)/dt,-GRIP,GRIP),1.0-exp(-16*dt))
+	_suspension(dt)
+	if distance>0:
 		elapsed += dt
+
+
+func _suspension(dt: float) -> void:
+	# Damped springs transfer the load gradually and settle after release.
+	roll_velocity += ((side_acceleration*0.0046-roll)*150.0-16.0*roll_velocity)*dt
+	pitch_velocity += ((acceleration*0.0039-pitch)*185.0-18.0*pitch_velocity)*dt
+	roll += roll_velocity*dt
+	pitch += pitch_velocity*dt
