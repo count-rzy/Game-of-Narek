@@ -19,6 +19,8 @@ ledger, traffic and collision code are not changed by this commit.
   subsequent recurring crossings. The 68 m deck is continuous with the road;
   a transverse valley has a riverbed ~14 m below the road, running water,
   concrete abutments/pier bents, edge girders and a steel through-arch.
+  Meandering banks extend into the distant slopes with grounded rocks and
+  vegetation; the water uses restrained ripples rather than bright striping.
   Its overhead crossbars are above normal vehicle geometry. The original
   guardrails and collision limits remain intact. No flat textured bridge decal.
 - Japan changes from dense traditional streets to sparse rural houses,
@@ -53,8 +55,11 @@ ranges (excluding the preserved start):
 
 The bridge has actual riverbed, water, support and arch vertices in each
 relevant terrain/furniture batch, and its approach at both ends matches the
-ordinary terrain seam. The specialized test drove Alpine 1,182.2 m, Winter
-294.2 m and Japan 397.4 m through the new features without a hit.
+ordinary terrain seam. The original specialized test drove Alpine 1,182.2 m, Winter 294.2 m and
+Japan 397.4 m through the new features without a hit. The final focused test
+selected the most visible bend by deviation from the road tangent, at 895 m,
+and drove through to 942.1 m without a hit. The proven spline profile was
+retained; sharper trial profiles that caused edge contacts were rejected.
 
 Run the test with real graphical output using:
 
@@ -62,7 +67,11 @@ Run the test with real graphical output using:
 godot --path project --script ../qa/scenic_test.gd -- --capture
 ```
 
-Images appear in `build/scenic-visual/`. The external bridge camera is a QA-only
-view of the same live scene; other captures use the ordinary gameplay camera.
-The cloud uses OpenGL Compatibility on software Mesa; Android/Vulkan and
+Images appear in `build/scenic-visual-final/`. Add `--focus` after `--capture`
+for only the bridge and curve images. The external bridge and curve-overview cameras are QA-only views of the same
+live scene; other captures use the ordinary gameplay camera.
+The cloud uses OpenGL Compatibility on software Mesa. The focused graphical
+run reported two texture cleanup warnings at renderer shutdown, after all
+captures and SCENIC_TEST_OK; no script or shader compilation error occurred.
+Android/Vulkan and
 physical POCO X6 Pro FPS/thermal validation remain an independent gate.

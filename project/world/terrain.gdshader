@@ -21,15 +21,15 @@ void fragment() {
 	// response, no extra screen texture, full-screen pass or geometry nodes.
 	if (material>0.925 && material<0.955) {
 		vec2 p = local_pos.xz;
-		float a=sin(p.x*1.1+p.y*3.3+TIME*1.45);
-		float b=sin(p.x*2.2-p.y*1.7-TIME*1.1);
-		float c=sin(p.x*0.52+p.y*0.91+TIME*0.65);
-		vec3 wave=vec3(a*0.075,0.0,b*0.095);
+		float a=sin(p.x*0.48+p.y*2.3+TIME*1.15+0.8*sin(p.x*0.17-p.y*0.31));
+		float b=sin(p.x*1.4-p.y*1.05-TIME*0.87+0.6*cos(p.x*0.37+p.y*0.15));
+		float c=sin(p.x*0.24+p.y*0.59+TIME*0.52);
+		vec3 wave=vec3(a*0.026,0.0,b*0.033);
 		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*wave);
-		ALBEDO=tint*(0.66+0.23*a+0.13*b+0.18*c);
-		ROUGHNESS=0.23+0.08*abs(b);
-		SPECULAR=0.61;
-		METALLIC=0.12;
+		ALBEDO=tint*(0.79+0.055*a+0.045*b+0.06*c);
+		ROUGHNESS=0.46+0.07*abs(b);
+		SPECULAR=0.33;
+		METALLIC=0.02;
 	} else {
 	if (winter && material<0.2) {
 		// Choose dominant projections by slope. Rock striations wrap around

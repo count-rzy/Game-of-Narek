@@ -75,8 +75,9 @@ func contact(index: int, key: String, down: bool) -> void:
 
 func capture(label: String) -> void:
 	if not capturing: return
+	if OS.get_cmdline_user_args().has("--focus") and label not in ["03-bridge-driving","04-bridge-structure-QA-camera","06-sweeping-bend","09-turn-overview-QA-camera"]: return
 	for i in 2: await RenderingServer.frame_post_draw
-	var folder := ProjectSettings.globalize_path("res://../build/scenic-visual/")
+	var folder := ProjectSettings.globalize_path("res://../build/scenic-visual-final/")
 	DirAccess.make_dir_recursive_absolute(folder)
 	check(root.get_texture().get_image().save_png(folder+label+".png")==OK,"real capture "+label)
 	print("CAPTURED ",label)
@@ -135,6 +136,24 @@ func geometry_checks(route: int) -> void:
 				check(bounds.has_point(p),"deformed vertex enclosed by actual cull bounds")
 	road.follow(0.0)
 
+func best_visible_bend() -> float:
+	# Pick a location by the actual deviation from the local tangent over the
+	# next 140 metres, not simply by absolute road heading.
+	var path := Profile.new(Profile.ALPINE)
+	var best := 900.0
+	var best_score := -1.0
+	for d in range(750,1510,5):
+		var current := path.centre(d)
+		var tangent := Profile.slope(path.bend,path.locate(d))
+		var variant := Scenic.variant_for(Profile.sector(d),Profile.ALPINE)
+		if Scenic.bridge(Profile.ALPINE,variant): continue
+		var score := absf(path.centre(d+140.0)-current-tangent*140.0)
+		if variant in [1,4,2,5]: score*=1.22
+		if score>best_score:
+			best_score=score;best=d
+	print("SCENIC visible bend at ",best,"m, 140m lateral deflection score ",best_score)
+	return best
+
 func drive(route: int) -> void:
 	var m: Motion=game.motion
 	var aim := m.x
@@ -144,7 +163,7 @@ func drive(route: int) -> void:
 	var shots := {}
 	var targets: Array[Vector2] = []
 	if route==Profile.ALPINE:
-		targets=[Vector2(130,0),Vector2(192,1),Vector2(249,2),Vector2(340,3),Vector2(1135,4)]
+		targets=[Vector2(130,0),Vector2(192,1),Vector2(249,2),Vector2(340,3),Vector2(best_visible_bend(),4)]
 	elif route==Profile.WINTER:
 		targets=[Vector2(247,5)]
 	else:
@@ -187,6 +206,17 @@ func drive(route: int) -> void:
 					game.camera.position=Vector3(centre+41.0,m.path.height_at(m.distance)+15.0,game.car.position.z+20.0)
 					game.camera.look_at(Vector3(centre,m.path.height_at(m.distance)-3.2,game.car.position.z-4.0))
 					await capture("04-bridge-structure-QA-camera")
+					game.camera.position=old_position;game.camera.rotation=old_rotation;game.camera.fov=old_fov
+				if int(shot.y)==4 and capturing:
+					var old_position: Vector3=game.camera.position
+					var old_rotation: Vector3=game.camera.rotation
+					var old_fov: float=game.camera.fov
+					var centre := m.path.centre(m.distance)
+					var ahead := m.distance+110.0
+					game.camera.fov=62.0
+					game.camera.position=Vector3(centre,m.path.height_at(m.distance)+45.0,game.car.position.z+47.0)
+					game.camera.look_at(Vector3(m.path.centre(ahead),m.path.height_at(ahead),game.car.position.z-110.0))
+					await capture("09-turn-overview-QA-camera")
 					game.camera.position=old_position;game.camera.rotation=old_rotation;game.camera.fov=old_fov
 		if m.distance>=target: break
 	print("SCENIC DRIVE route=",route," distance=",m.distance," hits=",game.ledger.hits)

@@ -422,8 +422,8 @@ func _template(variant: int) -> Array:
 				_pine(trees,distant,p,h,dry and k==0)
 			if (variant in [0,6] and side==-1) or (cliff and d%8==0):
 				var rock := a+x*rng.randf_range(13,23)
-				var h := rng.randf_range(3.8,7.0) if not cliff else rng.randf_range(5.0,9.3)
-				rock.y=_verge_height(absf(rock.x),-rock.z,variant,side)-0.45
+				var h := rng.randf_range(3.8,7.0) if not cliff else rng.randf_range(2.0,4.3)
+				rock.y=_verge_height(absf(rock.x),-rock.z,variant,side)-(0.72 if cliff else 0.45)
 				_boulder(terrain,rock,h)
 			if not cliff or d%12==0:
 				_grass(terrain,a,x,variant)
@@ -444,6 +444,15 @@ func _template(variant: int) -> Array:
 				var x: float=side*(17.5+float(posmod(int(d),7)))
 				var p := Vector3(x,Scenic.valley_ground(x,d,route==Profile.WINTER)-0.12,-d)
 				_pine(trees,distant,p,8.0+posmod(int(d),5),false)
+			# A few firmly rooted shrubs and weathered rocks on irregular banks.
+			for j in 6:
+				var d := 24.0+2.6*sin(j*1.29) if j%2==0 else 76.0+2.1*cos(j*1.31)
+				var x: float = side*(13.4+j*8.2)
+				var p := Vector3(x,Scenic.valley_ground(x,d,route==Profile.WINTER)-0.14,-d)
+				_pine(trees,distant,p,2.8+0.58*(j%4),false)
+				var rock := p+Vector3(side*2.8,0,3.2)
+				rock.y=Scenic.valley_ground(rock.x,-rock.z,route==Profile.WINTER)-0.16
+				_boulder(terrain,rock,1.1+0.36*(j%4))
 	elif route==Profile.WINTER:
 		Winter.new().populate(deco,terrain,trees,distant,variant)
 	elif not open:

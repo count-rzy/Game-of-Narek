@@ -45,12 +45,18 @@ static func winter_bank(x: float) -> float:
 			return lerpf(SNOW_BANK_Y[i-1],SNOW_BANK_Y[i],(x-SNOW_BANK_X[i-1])/(SNOW_BANK_X[i]-SNOW_BANK_X[i-1]))
 	return 0.11
 
+static func valley_shift(x: float) -> float:
+	return 3.7*sin(x*0.055)+1.5*sin(x*0.162)
+
 static func valley_ground(x: float,d: float,winter: bool) -> float:
-	# Roadside profiles at both boundaries exactly match the ordinary bank.
-	var deep := valley_depth(d)
+	# A gently meandering erosion cut, not a rectangular trench. Both ends
+	# still meet the ordinary roadside profile exactly at the sector boundary.
+	var fade := smoothstep(0.0,13.0,minf(d,100.0-d))
+	var deep := valley_depth(d+valley_shift(x)*fade)
 	var base := winter_bank(absf(x)) if winter else -0.05
-	var variation := 0.55*sin(x*0.12+0.05*d)+0.42*cos(x*0.21-d*0.16)
-	return base-deep+variation*smoothstep(0.0,5.0,deep)*smoothstep(3.0,18.0,absf(x))
+	var variation := 0.95*sin(x*0.14+0.11*d)+0.52*cos(x*0.31-d*0.20)+0.31*sin(x*0.57+d*0.38)
+	var outer_rise := smoothstep(72.0,116.0,absf(x))*(2.2+0.75*sin(d*0.09+x*0.07))*fade
+	return base-deep+variation*smoothstep(0.0,4.0,deep)*smoothstep(3.0,18.0,absf(x))+outer_rise
 
 static func _row(m: RefCounted, points: PackedVector3Array, colours: PackedColorArray, previous: int, side: int) -> int:
 	# Indexed terrain grids: smooth normals and a small vertex budget.
@@ -65,7 +71,7 @@ static func _row(m: RefCounted, points: PackedVector3Array, colours: PackedColor
 
 static func gorge(terrain: RefCounted, deco: RefCounted, winter: bool) -> void:
 	# Full cross-section down to the river bed, including underneath the bridge.
-	var spans := [0.0,3.0,5.25,5.60,5.85,6.06,6.37,6.96,7.65,8.60,9.55,10.7,12,14,16,18,20,23,25,28,34,36,42,52,55,82]
+	var spans := [0.0,3.0,5.25,5.60,5.85,6.06,6.37,6.96,7.65,8.60,9.55,10.7,12,14,16,18,20,23,25,28,34,36,42,48,55,62,69,76,82,91,102,116]
 	var land := Color(0.91,0.95,1.0,0.5) if winter else Color(0.35,0.48,0.29,0.5)
 	for side in [-1,1]:
 		var start: int=terrain.verts.size()
@@ -90,11 +96,17 @@ static func gorge(terrain: RefCounted, deco: RefCounted, winter: bool) -> void:
 				var b: Vector3 = terrain.verts[start+i*stride+mini(j+1,stride-1)]-terrain.verts[start+i*stride+maxi(j-1,0)]
 				var normal := a.cross(b).normalized()
 				terrain.normals[n]=normal if normal.y>0 else -normal
-	# The river crosses the road, meanders over visible banks and passes under
-	# the deck. Water is a material ID in the existing terrain draw batch.
-	for j in range(-82,82,4):
-		var centre0 := 50.0+2.6*sin(j*0.075)
-		var centre1 := 50.0+2.6*sin((j+4)*0.075)
+		# An extended wing and rock skirt meet the distant foothill mesh, so the
+		# gorge never ends against an exposed black void from an overhead view.
+		for d in range(0,100,Profile.STEP):
+			var x: float = side*116.0
+			var a := Vector3(x,valley_ground(x,d,winter),-d)
+			var b := Vector3(x,valley_ground(x,d+Profile.STEP,winter),-d-Profile.STEP)
+			terrain.face(a,b,Vector3(x,-35.0,b.z),Vector3(x,-35.0,a.z),Color(0.34,0.35,0.32,0.05))
+	# Wider distant river valley meets the mountain skirts, with irregular banks.
+	for j in range(-116,116,4):
+		var centre0 := 50.0-valley_shift(j)
+		var centre1 := 50.0-valley_shift(j+4)
 		terrain.face(Vector3(j,WATER_Y,-centre0+9.0),Vector3(j+4,WATER_Y,-centre1+9.0),Vector3(j+4,WATER_Y,-centre1-9.0),Vector3(j,WATER_Y,-centre0-9.0),WATER if not winter else Color(0.19,0.36,0.43,0.94))
 	# Real pier bents and abutments connect the continuous road to the ground.
 	for d: float in [DECK_IN,DECK_OUT]:
