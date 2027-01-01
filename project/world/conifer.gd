@@ -48,7 +48,7 @@ static func grow(m: RefCounted,p: Vector3,h: float,winter: bool,seed_value: int)
 			var tip := root+radial*reach+Vector3.UP*reach*rng.randf_range(-0.22,0.12)
 			if tier<7 and j%2==0:
 				_trunk(m,root,mid,h*0.0035*(1-t),h*0.0015,trunk,5,reach*0.35)
-			var width := reach*rng.randf_range(0.42,0.57)
+			var width := reach*rng.randf_range(0.34,0.48)
 			for tilt in 2:
 				var cross_axis := across if tilt==0 else (across*0.55+Vector3.UP*0.60)
 				var points := [root-radial*reach*0.035,mid,tip]

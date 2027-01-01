@@ -108,10 +108,15 @@ func _light_street(current: int, z: float) -> void:
 func _sky() -> void:
 	var sky := Sky.new()
 	var gradient := ShaderMaterial.new()
-	gradient.shader = preload("alpine.gdshader")
-	if route!=Profile.ALPINE:
-		gradient.shader = preload("seasons.gdshader")
-		gradient.set_shader_parameter("winter",route==Profile.WINTER)
+	gradient.shader = preload("photo_sky.gdshader")
+	var sky_maps: Array[Texture2D] = [
+		preload("../art/terrain/sky_alpine.jpg"),
+		preload("../art/terrain/sky_winter.jpg"),
+		preload("../art/terrain/sky_japan.jpg")]
+	var sky_sun := [Vector2(0.599609,0.457031),Vector2(0.616211,0.458008),Vector2(0.595703,0.444336)]
+	gradient.set_shader_parameter("panorama",sky_maps[route])
+	gradient.set_shader_parameter("solar_uv",sky_sun[route])
+	gradient.set_shader_parameter("route",route)
 	var noise := FastNoiseLite.new()
 	noise.seed = 2908
 	noise.frequency = 0.037
@@ -119,7 +124,6 @@ func _sky() -> void:
 	var clouds := noise.get_seamless_image(256,256)
 	clouds.generate_mipmaps()
 	clouds_texture = ImageTexture.create_from_image(clouds)
-	gradient.set_shader_parameter("noise_map",clouds_texture)
 	sky.sky_material = gradient
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -162,11 +166,11 @@ func _sky() -> void:
 		env.fog_light_color = Color("b6c5d3")
 		env.fog_light_energy = 0.59
 		env.fog_density = 0.00112
-		env.ambient_light_energy = 0.53
+		env.ambient_light_energy = 0.80
 		env.tonemap_exposure = 0.78
 		sun.light_color = Color("f9e8d5")
-		sun.light_specular = 0.26
-		sun.light_energy = 2.28
+		sun.light_specular = 0.19
+		sun.light_energy = 1.40
 		sun.rotation_degrees = Vector3(-15.4,-155,0)
 	elif route==Profile.JAPAN:
 		env.fog_light_color = Color("d2a68a")
@@ -180,9 +184,10 @@ func _sky() -> void:
 		env.tonemap_exposure = 0.88
 		sun.light_color = Color("ffd4a5")
 		sun.light_specular = 0.65
-		sun.light_energy = 2.65
+		sun.light_energy = 2.15
 		sun.rotation_degrees = Vector3(-6.65,174.55,0)
 	add_child(sun)
+	gradient.set_shader_parameter("solar_dir",sun.basis.z.normalized())
 	if route!=Profile.ALPINE and RenderingServer.get_current_rendering_method()!="gl_compatibility":
 		var air := MeshInstance3D.new()
 		var veil := QuadMesh.new()

@@ -43,13 +43,17 @@ void fragment() {
 		float drift = texture(soil,local_pos.xz*vec2(0.12,0.04)).r;
 		float rim = smoothstep(0.03,0.86,local_pos.y);
 		float edge = smoothstep(5.7,6.7,abs(local_pos.x)+0.4*detail);
-		ALBEDO = tint*(vec3(0.51,0.57,0.68)+0.12*rim+detail*0.75+drift*0.56)*(0.63+0.37*edge);
+		ALBEDO = tint*(vec3(0.44,0.49,0.57)+0.08*rim+detail*0.52+drift*0.34)*(0.63+0.37*edge);
 		vec2 grain = texture(stone_normal,local_pos.xz*0.68).xy*2.0-1.0;
 		NORMAL = normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(grain.x,0.0,grain.y)*0.23);
 	} else if (material < 0.7) {
 		vec3 mulch = texture(soil,local_pos.xz*0.25).rgb;
 		float edge = smoothstep(5.7,12.0,abs(local_pos.x));
-		ALBEDO = (0.58*mulch+mulch*tint*1.9)*(1.0-0.61*edge);
+		float damp=texture(soil,local_pos.xz*0.047).r;
+		float patches=smoothstep(0.10,0.29,damp+0.04*sin(local_pos.z*0.13));
+		vec3 moss=mulch*vec3(0.67,0.93,0.55);
+		vec3 earth=mulch*vec3(0.83,0.72,0.59);
+		ALBEDO=mix(earth,moss,patches)*(0.71+0.29*tint)*(0.86-0.27*edge);
 	} else {
 		ALBEDO = tint*0.77;
 	}

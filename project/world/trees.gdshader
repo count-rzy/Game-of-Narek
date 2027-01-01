@@ -22,14 +22,14 @@ void fragment() {
 				ALBEDO=mix(ALBEDO*0.56,vec3(0.62,0.68,0.72),snow);
 			}
 		}
-		ALPHA_SCISSOR_THRESHOLD=0.32;
+		ALPHA_SCISSOR_THRESHOLD=0.43;
 		ROUGHNESS=0.94;
 		SPECULAR=0.22;
 		BACKLIGHT=ALBEDO*0.24;
 	} else {
 	vec4 pine = texture(crowns, UV);
 	ALPHA = pine.a;
-	ALPHA_SCISSOR_THRESHOLD = 0.24;
+	ALPHA_SCISSOR_THRESHOLD = 0.34;
 	float light = 0.83+0.27*(1.0-UV.y);
 	ALBEDO = pine.rgb*COLOR.rgb*light;
 	BACKLIGHT = ALBEDO * 0.18;
@@ -46,7 +46,7 @@ void fragment() {
 		vec3 n = normalize(vec3(branch*2.9,0.41+snow*0.65,0.64));
 		NORMAL = n;
 		BACKLIGHT = ALBEDO*0.24;
-		ALPHA_SCISSOR_THRESHOLD = 0.26;
+		ALPHA_SCISSOR_THRESHOLD = 0.32;
 	}
 	ROUGHNESS = 0.92;
 	}
