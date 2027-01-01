@@ -8,12 +8,21 @@ signal fix_car
 const Ledger = preload("../economy/ledger.gd")
 const Profile = preload("../world/profile.gd")
 const RED := Color("ff7355")
+# Licensed Barlow Condensed is used exclusively for instrument numerals.
+const DIGITS = preload("fonts/BarlowCondensed_700Bold.ttf")
+const DASH := Color(0.024,0.038,0.050,0.87)
+const EDGE := Color(0.81,0.88,0.90,0.25)
+const MUTED := Color("aebdc5")
+const MINT := Color("85d9b2")
+const DIAL_ARC_START := PI-0.16
+const DIAL_ARC_END := TAU+0.16
+const DIAL_RADIUS := Vector2(118,72)
+const TICKS := 36
 var ledger: Ledger
 
 const AMBER := Color("ffbd52")
 const WHITE := Color("fff7e7")
 const SOFT := Color("cbd3d4")
-const INK := Color(0.035,0.063,0.078,0.82)
 const BORDER := Color(1,1,1,0.33)
 var fingers := {}
 var buttons := {}
@@ -21,6 +30,15 @@ var state
 var paused := false
 var crash_progress := -1.0
 var safe := Rect2()
+var summary_origin := Vector2.ZERO
+var summary_scale := 1.0
+var dial_scale := 1.0
+var dial_center := Vector2.ZERO
+# Independent animation values; never participate in vehicle inputs.
+var press := {"left":0.0,"right":0.0,"brake":0.0,"gas":0.0}
+var indicated_revs := 0.0
+var indicated_gear := 1
+var shift_glint := 0.0
 
 
 func _ready() -> void:
@@ -36,10 +54,21 @@ func _layout() -> void:
 		var available := DisplayServer.get_display_safe_area()
 		if available.has_area():
 			safe = safe.intersection(get_viewport().get_screen_transform().affine_inverse()*Rect2(available))
+	_configure_layout(safe)
+
+
+func _configure_layout(area: Rect2) -> void:
+	# Existing hit targets are unchanged at the game's 1280 x 720 base viewport.
+	# A narrow safe inset moves the whole touch layout inward, never clips a button.
+	safe = area
 	var l := safe.position.x+34
 	var r := safe.end.x-34
 	var bottom := safe.end.y-30
 	var top := safe.position.y+24
+	summary_scale = minf(1.0,minf(safe.size.x/470.0,safe.size.y/590.0))
+	summary_origin = Vector2(l,clampf(safe.get_center().y-278*summary_scale,safe.position.y+8,safe.end.y-562*summary_scale-8))
+	dial_center = Vector2(safe.get_center().x,safe.end.y-79)
+	dial_scale = minf(1.0,maxf(0.60,(safe.size.x-660.0)/280.0))
 	buttons = {
 		"left":Rect2(l,bottom-116,122,116),
 		"right":Rect2(l+136,bottom-116,122,116),
@@ -47,16 +76,51 @@ func _layout() -> void:
 		"gas":Rect2(r-121,bottom-154,121,154),
 		"pause":Rect2(r-63,top,63,63),
 		"end":Rect2(r-138,top,63,63),
-		"continue":Rect2(l+24,size.y/2+152,354,60),
-		"repair":Rect2(l+24,size.y/2+82,354,54),
-		"finish":Rect2(l+24,size.y/2+222,354,48)
+		"continue":_summary_area(Vector2(24,430),Vector2(354,60)),
+		"repair":_summary_area(Vector2(24,360),Vector2(354,54)),
+		"finish":_summary_area(Vector2(24,500),Vector2(354,48))
 	}
 	clear_input()
 	queue_redraw()
 
 
+func _summary_area(p: Vector2, extent: Vector2) -> Rect2:
+	return Rect2(summary_origin+p*summary_scale,extent*summary_scale)
+
+
 func clear_input() -> void:
 	fingers.clear()
+	for key in press:
+		press[key]=0.0
+	queue_redraw()
+
+
+func _process(dt: float) -> void:
+	if not visible or paused or crash_progress>=0.0 or state==null:
+		return
+	_animate_instruments(dt)
+
+
+func _animate_instruments(dt: float) -> void:
+	var driver := controls()
+	var active := {"left":driver.x<0,"right":driver.x>0,"gas":driver.y>0,"brake":driver.z>0}
+	var change := false
+	for key in press:
+		var old: float = press[key]
+		press[key]=move_toward(old,1.0 if active[key] else 0.0,dt*(9.0 if active[key] else 5.5))
+		change = change or not is_equal_approx(old,press[key])
+	var target: float = clampf(state.revs,0.0,1.0)
+	var previous := indicated_revs
+	indicated_revs=lerpf(indicated_revs,target,1.0-exp(-dt*16.0))
+	if absf(indicated_revs-target)<0.001:
+		indicated_revs=target
+	if indicated_gear!=state.gear:
+		indicated_gear=state.gear
+		shift_glint=1.0
+	var old_glint := shift_glint
+	shift_glint=move_toward(shift_glint,0.0,dt*3.0)
+	if change or previous!=indicated_revs or old_glint!=shift_glint:
+		queue_redraw()
 
 
 func controls() -> Vector3:
@@ -124,6 +188,11 @@ func _contact(index: int, p: Vector2, down: bool, initial: bool) -> void:
 
 
 func present(motion, stopped: bool) -> void:
+	if state!=motion:
+		# A new drive must not inherit revs or a shift flash from the previous run.
+		indicated_revs=clampf(motion.revs,0.0,1.0)
+		indicated_gear=motion.gear
+		shift_glint=0.0
 	state = motion
 	paused = stopped
 	queue_redraw()
@@ -142,21 +211,130 @@ func _time() -> String:
 	return "%d:%02d:%02d" % [seconds/3600,seconds/60%60,seconds%60]
 
 
-func _panel(r: Rect2, bg: Color, outline := BORDER, radius := 17) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = bg
-	style.set_corner_radius_all(radius)
-	style.set_border_width_all(2)
-	style.border_color = outline
-	draw_style_box(style,r)
-
-
 func _text(p: Vector2, s: String, pt: int, col := WHITE, centre := false, bold := false) -> void:
 	var font := ThemeDB.fallback_font
 	var x := font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x*0.5 if centre else 0.0
 	if bold:
 		draw_string_outline(font,p-Vector2(x,0),s,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,1,col)
 	draw_string(font,p-Vector2(x,0),s,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,col)
+
+
+# Chamfered glass/graphite instrument faces rather than large app-style buttons.
+func _plate(r: Rect2, bg: Color, edge := EDGE, cut := 10.0) -> void:
+	var e := r.end
+	var p := r.position
+	var corners := PackedVector2Array([p+Vector2(cut,0),Vector2(e.x-cut,p.y),Vector2(e.x,p.y+cut),e-Vector2(0,cut),e-Vector2(cut,0),Vector2(p.x+cut,e.y),Vector2(p.x,e.y-cut),p+Vector2(0,cut)])
+	draw_colored_polygon(corners,bg)
+	corners.append(corners[0])
+	draw_polyline(corners,edge,1.3,true)
+
+
+func _number(p: Vector2, value: String, pt: int, col := WHITE, centre := false) -> void:
+	var x := DIGITS.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x*0.5 if centre else 0.0
+	var base := p-Vector2(x,0)
+	draw_string(DIGITS,base+Vector2(0,1),value,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,Color(0,0,0,0.62))
+	draw_string(DIGITS,base,value,HORIZONTAL_ALIGNMENT_LEFT,-1,pt,col)
+
+
+func _control_face(key: String) -> void:
+	var hit: Rect2 = buttons[key]
+	var amount: float = press[key]
+	var accent := RED if key=="brake" else AMBER
+	# Each smaller face is centred over the familiar, unchanged touch area.
+	var p := hit.get_center()+Vector2(0,amount*2.5)
+	var scale := 1.0-0.075*amount
+	var face := Vector2(94,86) if key in ["left","right"] else Vector2(90,120 if key=="gas" else 90)
+	face*=scale
+	var r := Rect2(p-face*0.5,face)
+	var fg := WHITE.lerp(accent,amount*0.87)
+	var base := Color(0.026,0.046,0.06,0.72).lerp(Color(accent.r*0.21,accent.g*0.21,accent.b*0.21,0.9),amount)
+	var border := Color(0.84,0.90,0.94,0.50).lerp(accent,amount)
+	_plate(r,base,border,14.0*scale)
+	# A small accent rail is visible without flooding the road with solid colour.
+	draw_line(r.position+Vector2(19,1),Vector2(r.end.x-19,r.position.y+1),fg,1.6,true)
+	if key in ["left","right"]:
+		var direction := -1.0 if key=="left" else 1.0
+		var points := PackedVector2Array([Vector2(-7,-13),Vector2(6,0),Vector2(-7,13)])
+		for i in points.size():
+			points[i]=p+Vector2(direction*points[i].x,points[i].y)*scale
+		draw_polyline(points,fg,5.0*scale,true)
+		draw_line(p+Vector2(direction*6,0)*scale,p+Vector2(-19*direction,0)*scale,fg,3.0*scale,true)
+	else:
+		# A machined pedal silhouette, inset textured ribs and a clear Russian label.
+		var h := 49.0 if key=="gas" else 33.0
+		var w := 30.0 if key=="gas" else 48.0
+		var pedal := Rect2(p+Vector2(-w/2,-h/2-9.0)*scale,Vector2(w,h)*scale)
+		_plate(pedal,Color(0.63,0.73,0.77,0.13).lerp(Color(accent,0.25),amount),fg,4.0)
+		for j in (5 if key=="gas" else 3):
+			var y: float = pedal.position.y+7*scale+j*8*scale
+			draw_line(Vector2(pedal.position.x+5*scale,y),Vector2(pedal.end.x-5*scale,y),fg*Color(1,1,1,0.76),2.0*scale,true)
+		_text(Vector2(p.x,r.end.y-12),"ГАЗ" if key=="gas" else "ТОРМОЗ",14,fg,true,true)
+	if amount>0.01:
+		draw_line(Vector2(r.position.x+16,r.end.y-2),Vector2(lerpf(r.position.x+16,r.end.x-16,amount),r.end.y-2),accent,3,true)
+
+
+func _arc_point(t: float, radius := DIAL_RADIUS) -> Vector2:
+	var angle := lerpf(DIAL_ARC_START,DIAL_ARC_END,t)
+	return Vector2(cos(angle)*radius.x,sin(angle)*radius.y)
+
+
+func _tachometer() -> void:
+	draw_set_transform(dial_center,0.0,Vector2.ONE*dial_scale)
+	var outline := PackedVector2Array()
+	for i in 45:
+		outline.append(_arc_point(float(i)/44.0,DIAL_RADIUS+Vector2(14,12)))
+	outline.append_array(PackedVector2Array([Vector2(130,33),Vector2(114,50),Vector2(-114,50),Vector2(-130,33)]))
+	draw_colored_polygon(outline,DASH)
+	outline.append(outline[0])
+	draw_polyline(outline,EDGE,1.4,true)
+	# Discrete tachometer marks represent the real normalized engine revs (0..1).
+	# No fabricated RPM mapping: the simulation has no crankshaft RPM variable.
+	for i in TICKS:
+		var t := float(i)/(TICKS-1)
+		var hot := MINT if t<0.58 else (AMBER if t<0.88 else RED)
+		var fill := clampf(indicated_revs*TICKS-i,0.0,1.0)
+		var col := Color(0.57,0.66,0.70,0.31).lerp(hot,fill)
+		var inner := Vector2(103,59) if i%6==0 or i==TICKS-1 else Vector2(108,63)
+		draw_line(_arc_point(t,inner),_arc_point(t),col,3.1 if i%6==0 else 2.6,true)
+	var sweep := _arc_point(indicated_revs,DIAL_RADIUS+Vector2(4,4))
+	var current := MINT if indicated_revs<0.58 else (AMBER if indicated_revs<0.88 else RED)
+	draw_circle(sweep,3.2,current)
+	_text(Vector2(-88,-32),"ОБОРОТЫ",10,MUTED)
+	_number(Vector2(-28,-31),"%d%%" % roundi(clampf(state.revs,0.0,1.0)*100.0),15,current)
+	_number(Vector2(-31,17),"%03d" % roundi(state.speed*3.6),62,WHITE,true)
+	_text(Vector2(-31,35),"км/ч",13,MUTED,true)
+	draw_line(Vector2(32,-23),Vector2(32,35),EDGE,1.2,true)
+	var gear_rect := Rect2(44,-19,49,53)
+	_plate(gear_rect,Color(0.12,0.17,0.19,0.80).lerp(Color(0.24,0.19,0.09,0.96),shift_glint),EDGE.lerp(AMBER,shift_glint),6)
+	_text(Vector2(68,-5),"ПЕР.",10,MUTED,true)
+	_number(Vector2(68,26),"D%d" % state.gear,34,AMBER,true)
+	draw_line(Vector2(-91,44),Vector2(91,44),Color(1,1,1,0.11),1,true)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _trip(o: Vector2) -> void:
+	var width := 252.0
+	var pos := Vector2(safe.get_center().x-width/2,o.y)
+	_plate(Rect2(pos,Vector2(width,51)),DASH,EDGE,10)
+	_text(pos+Vector2(17,16),"ПРОБЕГ",11,MUTED,false,true)
+	_text(pos+Vector2(143,16),"ВРЕМЯ",11,MUTED,false,true)
+	_text(pos+Vector2(17,39),_distance(),20,WHITE,false,true)
+	_number(pos+Vector2(143,39),_time(),25,WHITE)
+	draw_line(pos+Vector2(125,10),pos+Vector2(125,42),EDGE,1,true)
+
+
+func _action_icon(key: String) -> void:
+	var r: Rect2 = buttons[key]
+	var cp := r.get_center()
+	_plate(Rect2(cp-Vector2(23,23),Vector2(46,46)),DASH,EDGE,10)
+	if key=="end":
+		draw_line(cp+Vector2(-10,-10),cp+Vector2(-10,12),WHITE,2.4,true)
+		for row in 3:
+			for col in 4:
+				draw_rect(Rect2(cp+Vector2(-9+col*5,-10+row*5),Vector2(5,5)),WHITE if (row+col)%2==0 else Color("52616a"))
+	else:
+		for sign_x in [-1,1]:
+			draw_line(cp+Vector2(sign_x*5,-10),cp+Vector2(sign_x*5,10),WHITE,4,true)
 
 
 func _draw() -> void:
@@ -171,63 +349,31 @@ func _draw() -> void:
 		return
 	if ledger.impact_time>0:
 		var red := RED
-		red.a = ledger.impact_time*0.23
+		red.a = ledger.impact_time*0.18
 		draw_rect(Rect2(Vector2.ZERO,size),red)
 	_wallet(origin)
-	var bar := Vector2(size.x*0.5-160,origin.y+7)
-	_panel(Rect2(bar,Vector2(320,60)),INK,Color.TRANSPARENT,12)
-	_text(bar+Vector2(18,20),"ПРОБЕГ",13,AMBER,false,true)
-	_text(bar+Vector2(18,47),_distance(),22,WHITE,false,true)
-	draw_line(bar+Vector2(171,12),bar+Vector2(171,48),BORDER,1.5)
-	_text(bar+Vector2(193,20),"ВРЕМЯ",13,AMBER,false,true)
-	_text(bar+Vector2(193,47),_time(),22,WHITE,false,true)
-	var driver := controls()
+	_trip(origin)
 	for key in ["left","right","brake","gas"]:
-		var r: Rect2 = buttons[key]
-		var p := r.get_center()
-		var hot: bool = {"left":driver.x<0,"right":driver.x>0,"gas":driver.y>0,"brake":driver.z>0}[key]
-		var tint := AMBER if key!="brake" else Color("ff7556")
-		_panel(r,tint if hot else INK,tint if hot or key=="gas" else BORDER,26)
-		var fg := Color("192024") if hot else WHITE
-		if key=="left" or key=="right":
-			var sign_x := 1 if key=="left" else -1
-			draw_polyline([p+Vector2(12*sign_x,-23),p+Vector2(-12*sign_x,0),p+Vector2(12*sign_x,23)],fg,8,true)
-		else:
-			var h := 54 if key=="gas" else 30
-			for k in [-1,0,1]:
-				draw_line(p+Vector2(14*k,-h*0.5-13),p+Vector2(14*k,h*0.5-13),fg,5,true)
-			_text(Vector2(p.x,r.end.y-18),"ГАЗ" if key=="gas" else "ТОРМОЗ",17,fg,true,true)
-	var dial := Vector2(size.x/2,safe.end.y-83)
-	_panel(Rect2(dial-Vector2(100,54),Vector2(200,106)),INK,Color.TRANSPARENT,20)
-	_text(dial+Vector2(-23,13),"%03d" % roundi(state.speed*3.6),52,WHITE,true,true)
-	_text(dial+Vector2(55,-9),"D%d" % state.gear,20,AMBER,true,true)
-	_text(dial+Vector2(55,13),"км/ч",15,SOFT,true)
-	for i in 20:
-		var color := AMBER if i<17 else Color("ff7250")
-		draw_rect(Rect2(dial+Vector2(-83+i*8.4,28),Vector2(6,7)),color if i<state.revs*20 else BORDER)
-	if state.elapsed==0.0 and not paused:
-		var info := "Удерживайте ГАЗ для старта" if OS.get_name()=="Android" else "W A S D   /   стрелки   •   Пробел — тормоз"
-		var hint := dial-Vector2(0,80)
-		_panel(Rect2(hint-Vector2(210,23),Vector2(420,46)),INK,Color.TRANSPARENT,12)
-		_text(hint+Vector2(0,6),info,18,WHITE,true)
+		_control_face(key)
+	_tachometer()
+	if state.elapsed==0.0:
+		var info := "Удерживайте ГАЗ для старта" if OS.get_name()=="Android" else "WASD / стрелки   ·   Пробел — тормоз"
+		var width := ThemeDB.fallback_font.get_string_size(info,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+24
+		# Contextual hint beside the controls, never over the car or centre view.
+		var mobile := OS.get_name()=="Android"
+		var p := Vector2(safe.end.x-34-width if mobile else safe.position.x+34,
+			buttons.gas.position.y-36 if mobile else buttons.left.position.y-30)
+		_plate(Rect2(p,Vector2(width,28)),Color(0.02,0.032,0.043,0.82),EDGE,6)
+		_text(p+Vector2(width/2,19),info,14,WHITE,true)
 	if ledger.notice_time>0:
 		var tint := RED if ledger.impact_time>0.0 else AMBER
-		_panel(Rect2(origin+Vector2(0,108),Vector2(292,42)),INK,Color.TRANSPARENT,10)
-		_text(origin+Vector2(146,136),ledger.notice,18,tint,true,true)
+		var width := maxf(224.0,ThemeDB.fallback_font.get_string_size(ledger.notice,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+24)
+		_plate(Rect2(origin+Vector2(0,77),Vector2(width,36)),DASH,EDGE,7)
+		_text(origin+Vector2(width/2,101),ledger.notice,16,tint,true,true)
 	if ledger.save_failed:
-		_text(Vector2(size.x*0.5,origin.y+106),"Не удалось сохранить прогресс",20,RED,true,true)
+		_text(Vector2(safe.get_center().x,origin.y+83),"Не удалось сохранить прогресс",17,RED,true,true)
 	for key in ["end","pause"]:
-		var rect: Rect2 = buttons[key]
-		_panel(rect,INK,BORDER)
-		var cp := rect.get_center()
-		if key=="end":
-			draw_line(cp+Vector2(-12,-14),cp+Vector2(-12,15),WHITE,3,true)
-			for row in 3:
-				for col in 4:
-					draw_rect(Rect2(cp+Vector2(-11+col*6,-14+row*6),Vector2(6,6)),WHITE if (row+col)%2==0 else Color("485058"))
-		else:
-			for sign_x in [-1,1]:
-				draw_line(cp+Vector2(sign_x*6,-11),cp+Vector2(sign_x*6,11),WHITE,6,true)
+		_action_icon(key)
 
 
 func _coin(p: Vector2) -> void:
@@ -237,22 +383,40 @@ func _coin(p: Vector2) -> void:
 
 
 func _wallet(o: Vector2) -> void:
-	_panel(Rect2(o,Vector2(292,98)),INK,Color.TRANSPARENT,16)
-	_coin(o+Vector2(30,28))
-	_text(o+Vector2(55,37),str(ledger.balance),26,WHITE,false,true)
-	_text(o+Vector2(216,34),"Риск  %d" % ledger.earned,17,AMBER,true,true)
-	_text(o+Vector2(16,66),"СОСТОЯНИЕ",14,SOFT,false,true)
-	var colour := RED if ledger.condition<45 else Color("79d8b0")
-	_text(o+Vector2(246,68),"%d%%" % ledger.condition,18,colour,true,true)
-	draw_rect(Rect2(o+Vector2(17,78),Vector2(257,6)),BORDER)
-	draw_rect(Rect2(o+Vector2(17,78),Vector2(2.57*ledger.condition,6)),colour)
+	# One small status strip, leaving the horizon and both roadside views open.
+	var width := 233.0
+	_plate(Rect2(o,Vector2(width,65)),DASH,EDGE,10)
+	_coin(o+Vector2(20,20))
+	var risk := "Риск  %d" % ledger.earned
+	var risk_pt := 13
+	var risk_width := ThemeDB.fallback_font.get_string_size(risk,HORIZONTAL_ALIGNMENT_LEFT,-1,risk_pt).x
+	while risk_width>width*0.49 and risk_pt>10:
+		risk_pt-=1
+		risk_width=ThemeDB.fallback_font.get_string_size(risk,HORIZONTAL_ALIGNMENT_LEFT,-1,risk_pt).x
+	var balance_pt := 27
+	var balance := str(ledger.balance)
+	while DIGITS.get_string_size(balance,HORIZONTAL_ALIGNMENT_LEFT,-1,balance_pt).x>width-62-risk_width and balance_pt>12:
+		balance_pt-=1
+	_number(o+Vector2(39,29),balance,balance_pt,WHITE)
+	_text(o+Vector2(width-13-risk_width,25),risk,risk_pt,AMBER,false,true)
+	var colour := RED if ledger.condition<45 else (AMBER if ledger.condition<75 else MINT)
+	_text(o+Vector2(13,45),"КУЗОВ",11,MUTED,false,true)
+	_number(o+Vector2(width-31,47),"%d%%" % ledger.condition,16,colour,true)
+	for i in 20:
+		var p := o+Vector2(13+i*10.45,53)
+		var fill := clampf(ledger.condition/5.0-i,0.0,1.0)
+		draw_rect(Rect2(p,Vector2(8.5,4.0)),Color(0.62,0.70,0.74,0.19))
+		if fill>0:
+			draw_rect(Rect2(p,Vector2(8.5*fill,4.0)),colour)
 
 
 func _summary() -> void:
 	var results := not ledger.result.is_empty()
-	var o := Vector2(safe.position.x+34,size.y*0.5-278)
-	draw_rect(Rect2(Vector2.ZERO,size),Color(0.018,0.03,0.045,0.22))
-	_panel(Rect2(o,Vector2(402,562)),Color("10191ff5"),Color("ffffff20"),22)
+	draw_rect(Rect2(Vector2.ZERO,size),Color(0.018,0.03,0.045,0.28))
+	draw_set_transform(summary_origin,0.0,Vector2.ONE*summary_scale)
+	var o := Vector2.ZERO
+	_plate(Rect2(o,Vector2(402,562)),Color("101a23f7"),EDGE,18)
+	draw_line(o+Vector2(25,2),o+Vector2(155,2),AMBER,2,true)
 	_text(o+Vector2(25,36),"N A R E K    /    "+Profile.NAMES[state.path.route].to_upper(),14,AMBER,false,true)
 	_text(o+Vector2(24,82),ledger.result if results else "Пауза",34,RED if ledger.result=="Авария" else WHITE,false,true)
 	_text(o+Vector2(26,115),_distance()+"    /    "+_time(),19,SOFT)
@@ -292,12 +456,14 @@ func _summary() -> void:
 		_text(o+Vector2(201,348),info,15,AMBER,true)
 	_menu_button("repair",hint,Color("1c2b34"),WHITE if affordable else SOFT)
 	_menu_button("continue","Новый заезд" if results else "Продолжить",AMBER,Color("1b2024"))
-	_menu_button("finish","В гараж" if results else "Завершить заезд",Color("253944"),WHITE)
+	_menu_button("finish","В гараж" if results else "Завершить заезд",Color("16242e"),WHITE)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _menu_button(action: String, caption: String, bg: Color, fg: Color) -> void:
-	var area: Rect2 = buttons[action]
-	_panel(area,bg,Color.TRANSPARENT,13)
+	var hit: Rect2 = buttons[action]
+	var area := Rect2((hit.position-summary_origin)/summary_scale,hit.size/summary_scale)
+	_plate(area,bg,Color(1,1,1,0.13) if action!="continue" else Color(1,0.86,0.65,0.66),10)
 	_text(area.get_center()+Vector2(0,7),caption,20,fg,true,true)
 
 

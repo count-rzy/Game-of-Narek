@@ -68,3 +68,7 @@ Normal Y, Roughness, AO. Мипы, защитные поля и затухани
 Кузов: фотоматериал [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02), Rob Tuytel, CC0. Normal XY, roughness и полученная из исходной хромы маска коррозии упакованы в `car_corrosion.png` (1024 px). `qa/pack_car_corrosion.py` воспроизводит упаковку. Маска обнуляется при реставрации: окраска, уровень отделки и повреждения сохраняются.
 
 Панорамы неба: оригинальные фотографии Poly Haven [Wasteland Clouds (Pure Sky)](https://polyhaven.com/a/wasteland_clouds_puresky), [Snow Field 2 (Pure Sky)](https://polyhaven.com/a/snow_field_2_puresky), [Evening Road 01 (Pure Sky)](https://polyhaven.com/a/evening_road_01_puresky), CC0. Источники HDR 2K проверены по MD5; `qa/pack_skies.py` создаёт компактные цветокорректированные JPG; азимут самой яркой области совмещен с источником освещения, экспозиция и горизонт адаптированы под камеру. Это настоящие фотографии неба, не генерация облаков.
+
+## HUD preview
+
+Цифры приборной панели: Barlow Condensed Bold, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow), SIL Open Font License 1.1. Немодифицированный файл и полный текст лицензии находятся в `project/ui/fonts/`. Русские подписи используют штатный шрифт Godot. Все контуры, тахометр, педали и иконки рисуются векторно кодом игры.
