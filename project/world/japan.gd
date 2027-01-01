@@ -36,16 +36,23 @@ func populate(deco: RefCounted, trees: RefCounted, distant: RefCounted, variant:
 	rng.seed = 7981+variant*71
 	details.seed = 9223+variant*73
 	for side: int in [-1,1]:
+		var country := variant in [2,5]
 		var street: String = STREETS[variant][0 if side<0 else 1]
+		if country:
+			street = ("SSLSSSSLSS" if side<0 else "SLSSSSSSLS") if variant==2 else ("SSSSSSLSSS" if side<0 else "SSSLSSSSSS")
 		for lot in street.length():
 			var p := Vector3(side*(5.74+details.randf_range(0.0,0.58)),0.15,-5-lot*10+details.randf_range(-0.33,0.33))
 			if street[lot] in ["S","P"]:
+				if country and lot not in [0,5,9]: continue
 				_garden(deco,p,side,street[lot]=="P")
 			else:
 				_house(deco,p,side,street[lot])
 			if lot==0 or street[lot]=="S" or details.randf()<0.22:
 				_petals(deco,side,p.z+details.randf_range(1.2,3.4))
 		_cedars(trees,distant,side)
+	if variant in [2,5]:
+		_power_lines(deco,1 if variant==2 else -1)
+		return
 	match variant:
 		0:
 			_torii(deco,12.0)

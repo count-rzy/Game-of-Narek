@@ -7,6 +7,7 @@ const RockScan = preload("rock_scan.gd")
 const Sector = preload("sector.gd")
 const Winter = preload("winter.gd")
 const Japan = preload("japan.gd")
+const Scenic = preload("scenic.gd")
 const POOL_SIZE := 10
 const VARIANTS := 7
 const LINE := Color("efe8cd")
@@ -64,20 +65,17 @@ func follow(distance: float) -> float:
 		for i in range(current-1,current+POOL_SIZE-1):
 			var slot := slots[posmod(i,POOL_SIZE)]
 			if slot.index!=i:
-				var variant := posmod(hash(Vector2i(i,721)),VARIANTS)
-				if route!=Profile.ALPINE:
-					# Visit all seven settings before shuffling the next block.
-					var block := floori(float(i)/VARIANTS)
-					var step := 1+posmod(hash(Vector2i(block,route)),VARIANTS-1)
-					if block==0:
-						step = 3 if route==Profile.WINTER else 1
-					variant = posmod(i*step,VARIANTS)
-				slot.assign(i,templates[variant])
+				var variant := Scenic.variant_for(i,route)
+				slot.assign(i,templates[variant],variant)
 				if route==Profile.JAPAN:
 					slot.place_lanterns(lanterns[variant])
 			slot.position.z = (current-i)*Profile.SPAN
 	var local_z := origin*Profile.SPAN-distance
 	skyline.position.z = local_z
+	# Distant ranges follow the broad pass centre/height, not the previous
+	# near-zero road coordinates. They cannot swallow the new long curves.
+	skyline.position.x = path.centre(distance)*0.62
+	skyline.position.y = path.height_at(distance)*0.58
 	if route==Profile.JAPAN:
 		_light_street(current,local_z)
 	return local_z
@@ -235,12 +233,12 @@ func _ridges() -> void:
 			var row := PackedVector3Array()
 			for k in 19:
 				var t := k/18.0
-				var x := side*(31.0+221.0*t)
+				var x := side*(69.0+221.0*t)
 				var peaks := 37.0+26.0*sin(z*0.009+side)+14.0*sin(z*0.027+side*1.7)
 				var envelope := sin(t*PI)*0.82+0.18*t
 				var erosion := mountain_noise.get_noise_2d(x,z)*22.0
-				var foothill := smoothstep(0.0,0.18,t)
-				var y := -2.0+maxf(0.0,peaks+erosion)*envelope*foothill
+				var foothill := smoothstep(0.04,0.25,t)
+				var y := -5.0+maxf(0.0,peaks+erosion)*envelope*foothill
 				y += smoothstep(0.25,0.8,t)*45.0
 				row.append(Vector3(x,y,z))
 			grid.append(row)
@@ -342,7 +340,7 @@ func _falling_particles() -> void:
 func weather_at(pos: Vector3, distance: float, dt: float) -> void:
 	if not weather:
 		return
-	weather.position = Vector3(0,pos.y,pos.z)
+	weather.position = pos
 	weather_time += dt
 	particles.set_shader_parameter("clock",weather_time)
 	particles.set_shader_parameter("travel",fmod(distance,44.0))
@@ -356,6 +354,8 @@ func _template(variant: int) -> Array:
 	var terrain := Batch.new()
 	var w := Vector3.RIGHT*path.width
 	var dry := variant in [2,5]
+	var bridge := Scenic.bridge(route,variant)
+	var open := route==Profile.ALPINE and variant in [1,4]
 	var verge := Color("796b4b") if dry else Color("606c45")
 	verge.a = 0.5
 	for d in range(0,Profile.SPAN,Profile.STEP):
@@ -363,7 +363,7 @@ func _template(variant: int) -> Array:
 		var b := Vector3(0,0,-d-Profile.STEP)
 		road.face(a-w,a+w,b+w,b-w,Color.WHITE)
 		if route==Profile.JAPAN:
-			_street(deco,terrain,a,b,d)
+			_street(deco,terrain,a,b,d,variant)
 			continue
 		if d%10<4:
 			_strip(deco,a,b,0,0.15,Color("fbbc4e") if route==Profile.WINTER else LINE)
@@ -372,7 +372,7 @@ func _template(variant: int) -> Array:
 			var snow := route==Profile.WINTER
 			_strip(deco,a,b,side*5.56,0.65,Color("e1eafa") if snow else Color("a28e75"),-0.012)
 			var x := Vector3.RIGHT*side
-			if not snow:
+			if not snow and not bridge:
 				var spans := [5.6,6.6,8.4,10.5,13.5,18.0,25.0,36.0,52.0,82.0]
 				for v in range(spans.size()-1):
 					var l: float=spans[v]
@@ -383,8 +383,12 @@ func _template(variant: int) -> Array:
 					var pd := _verge_height(l,d+Profile.STEP,variant,side)
 					var shade := 0.90+0.12*sin(d*0.16+l*0.10+side+variant)
 					var tint := Color(verge.r*shade,verge.g*shade,verge.b*shade,0.5)
+					var rock_side := (variant==2 and side<0) or (variant==5 and side>0)
+					if rock_side and l>=10.5:
+						var mix_rock := smoothstep(1.0,4.0,maxf(pa,pb))
+						tint=tint.lerp(Color(0.39,0.36,0.32,0.05),mix_rock)
 					terrain.face(a+x*l+Vector3.UP*pa,a+x*r+Vector3.UP*pb,b+x*r+Vector3.UP*pc,b+x*l+Vector3.UP*pd,tint)
-			if not snow and d%8==0:
+			if not snow and not bridge and d%8==0:
 				# Angular gravel at the outer shoulder, bounded and deterministic.
 				for j in 3:
 					var z := a.z-0.4-j*1.13
@@ -392,7 +396,7 @@ func _template(variant: int) -> Array:
 					var at := Vector3(side*offset,-0.025,z)
 					var size := 0.09+0.045*j
 					deco.cylinder(at+Vector3.UP*size*0.2,Vector3.UP,size*0.68,size,size*0.54,Color("80766b",0.85),5)
-			if not snow and d%10==0:
+			if not snow and not bridge and d%10==0:
 				var post := a+x*6.12
 				deco.box(post+Vector3.UP*0.48,Vector3(0.14,0.96,0.14),LINE)
 				deco.box(post+Vector3.UP*0.79,Vector3(0.15,0.21,0.15),Color("222528"))
@@ -407,28 +411,42 @@ func _template(variant: int) -> Array:
 				deco.beam(a+off,b+off,0.105,0.16,STEEL if y>0.5 else Color("676761"))
 			if d%10==0:
 				deco.box(a+x*5.67+Vector3.UP*0.62,Vector3(0.051,0.125,0.23),Color("ff8b25"))
-			if snow or d%4!=0:
+			if snow or bridge or d%4!=0:
 				continue
-			var count := 2 if dry and side==1 else 4
+			var cliff := (variant==2 and side<0) or (variant==5 and side>0)
+			var count := 1 if open or cliff else (2 if dry else 4)
 			for k in count:
-				var p := a+x*rng.randf_range(9.8,37)+Vector3.FORWARD*rng.randf_range(0,4)
-				var h := rng.randf_range(7.8,20.0)
+				var p := a+x*rng.randf_range(27.0 if open or cliff else 9.8,52.0 if open else 37.0)+Vector3.FORWARD*rng.randf_range(0,4)
+				var h := rng.randf_range(4.8,11.0) if open else rng.randf_range(7.8,20.0)
+				p.y=_verge_height(absf(p.x),-p.z,variant,side)-0.14
 				_pine(trees,distant,p,h,dry and k==0)
-			if variant in [0,3,6] and side==-1:
-				var rock := a+x*rng.randf_range(15,25)
-				var size := rng.randf_range(4,9)
-				_boulder(terrain,rock,size)
-			_grass(terrain,a,x)
-			_understory(trees,distant,a,x,d,variant)
+			if (variant in [0,6] and side==-1) or (cliff and d%8==0):
+				var rock := a+x*rng.randf_range(13,23)
+				var h := rng.randf_range(3.8,7.0) if not cliff else rng.randf_range(5.0,9.3)
+				rock.y=_verge_height(absf(rock.x),-rock.z,variant,side)-0.45
+				_boulder(terrain,rock,h)
+			if not cliff or d%12==0:
+				_grass(terrain,a,x,variant)
+			if not open and not cliff:
+				_understory(trees,distant,a,x,d,variant)
 	var blossoms: ArrayMesh
 	if route==Profile.JAPAN:
 		var village := Japan.new()
 		village.populate(deco,trees,distant,variant)
 		lanterns.append(village.lanterns)
 		blossoms = village.blossoms.to_mesh()
+		if Scenic.rural(route,variant): Scenic.rural_fields(terrain,deco,variant)
+	elif bridge:
+		Scenic.gorge(terrain,deco,route==Profile.WINTER)
+		# Only the approaches have trees. The midspan is open water and rock.
+		for side in [-1,1]:
+			for d: float in [4.0,8.0,93.0,97.0]:
+				var x: float=side*(17.5+float(posmod(int(d),7)))
+				var p := Vector3(x,Scenic.valley_ground(x,d,route==Profile.WINTER)-0.12,-d)
+				_pine(trees,distant,p,8.0+posmod(int(d),5),false)
 	elif route==Profile.WINTER:
 		Winter.new().populate(deco,terrain,trees,distant,variant)
-	else:
+	elif not open:
 		_pole(deco,Vector3.ZERO)
 		_pole(deco,Vector3(0,0,-50))
 	if route!=Profile.JAPAN:
@@ -445,8 +463,8 @@ func _marker(deco: RefCounted) -> void:
 	deco.box(sign_pos,Vector3(1.75,0.82,0.075),Color("235962"))
 
 
-func _street(m: RefCounted, terrain: RefCounted, a: Vector3, b: Vector3, d: int) -> void:
-	if d in [46,50]:
+func _street(m: RefCounted, terrain: RefCounted, a: Vector3, b: Vector3, d: int, variant: int) -> void:
+	if d in [46,50] and not Scenic.rural(route,variant):
 		for j in range(-6,7):
 			_strip(m,a,b,j*0.48,0.28,LINE)
 	else:
@@ -454,13 +472,18 @@ func _street(m: RefCounted, terrain: RefCounted, a: Vector3, b: Vector3, d: int)
 	for side: int in [-1,1]:
 		_strip(m,a,b,side*(path.width-0.31),0.115,LINE)
 		_strip(m,a,b,side*(path.width-0.105),0.21,Color("666375"))
+		var country := Scenic.rural(route,variant)
+		var f0 := smoothstep(0.0,12.0,minf(d,100-d)) if country else 0.0
+		var f1 := smoothstep(0.0,12.0,minf(d+Profile.STEP,100-d-Profile.STEP)) if country else 0.0
 		var curb := Vector3.RIGHT*side*path.width
-		var outer := Vector3.RIGHT*side*5.75
-		var lift := Vector3.UP*0.15
-		m.face(a+curb,b+curb,b+curb+lift,a+curb+lift,Color("9b8b83"))
-		m.face(a+curb+lift,a+outer+lift,b+outer+lift,b+curb+lift,Color("a19691"))
-		m.face(a+outer+lift,b+outer+lift,b+outer-lift,a+outer-lift,Color("74665f"))
-		if d%10==0:
+		var outer0 := Vector3.RIGHT*side*lerpf(5.75,4.35,f0)
+		var outer1 := Vector3.RIGHT*side*lerpf(5.75,4.35,f1)
+		var lift0 := Vector3.UP*lerpf(0.15,0.045,f0)
+		var lift1 := Vector3.UP*lerpf(0.15,0.045,f1)
+		m.face(a+curb,b+curb,b+curb+lift1,a+curb+lift0,Color("9b8b83"))
+		m.face(a+curb+lift0,a+outer0+lift0,b+outer1+lift1,b+curb+lift1,Color("a19691").lerp(Color("8d8b6d"),f0))
+		m.face(a+outer0+lift0,b+outer1+lift1,b+outer1-Vector3.UP*0.05,a+outer0-Vector3.UP*0.05,Color("74665f"))
+		if d%10==0 and not country:
 			# Drain grate is flush with the sidewalk; all slot geometry is batched.
 			var drain := a + Vector3(side*3.85,0.155,-0.85)
 			m.box(drain,Vector3(0.38,0.025,0.77),Color("48434a",0.85))
@@ -468,7 +491,7 @@ func _street(m: RefCounted, terrain: RefCounted, a: Vector3, b: Vector3, d: int)
 				m.box(drain+Vector3(0,0.015,-0.29+j*0.115),Vector3(0.31,0.012,0.035),Color("211f25"))
 		var x := Vector3.RIGHT*side
 		var low := Vector3.DOWN*0.05
-		terrain.face(a+outer+low,a+x*82+low,b+x*82+low,b+outer+low,Color(0.4,0.55,0.24,0.5))
+		terrain.face(a+outer0+low,a+x*82+low,b+x*82+low,b+outer1+low,Color(0.4,0.55,0.24,0.5))
 
 
 func _understory(near_trees: RefCounted, far_trees: RefCounted, a: Vector3, x: Vector3, d: int, variant: int) -> void:
@@ -477,6 +500,7 @@ func _understory(near_trees: RefCounted, far_trees: RefCounted, a: Vector3, x: V
 	var f := seed_value*0.001
 	var h := 9.0+11.0*f
 	var at := a+x*(34.0+f*12.0)-Vector3.UP*0.12
+	at.y=_verge_height(absf(at.x),-at.z,variant,int(x.x))-0.12
 	var axis := Vector3.RIGHT*(h*0.29)
 	var tint := Color("859d9d")
 	_foliage(near_trees,at,h,axis,f>0.5,tint)
@@ -485,6 +509,7 @@ func _understory(near_trees: RefCounted, far_trees: RefCounted, a: Vector3, x: V
 		return
 	for k in 3:
 		var p := a+x*(7.45+f*4.2+k*0.73)-Vector3.FORWARD*k
+		p.y=_verge_height(absf(p.x),-p.z,variant,int(x.x))-0.04
 		var small := 0.8+f*(1.3+k*0.41)
 		var needles := Color("beb449") if seed_value%5==1 else Color("8b9968")
 		_foliage(near_trees,p,small,Vector3.RIGHT*small*0.39,false,needles)
@@ -504,15 +529,27 @@ func _pole(m: RefCounted, a: Vector3) -> void:
 
 
 func _verge_height(x: float, d: float, variant: int, side: int) -> float:
-	# All template seams agree; the shoulder and collision surface remain fixed.
+	# The safety shoulder is always at the road. The larger terrain features
+	# fade into identical endpoints; forest placement uses the same surface.
 	var fade := smoothstep(0.0,9.0,minf(d,Profile.SPAN-d))
+	var scenic_fade := smoothstep(0.0,22.0,minf(d,Profile.SPAN-d))
 	var shoulder := smoothstep(5.6,11.0,x)
 	var broad := 0.18*sin(x*0.68+d*0.15+variant+side)+0.21*cos(x*0.22-d*0.11)+0.08*sin(x*1.6+d*0.62)
-	return -0.05+shoulder*fade*broad
+	var base := -0.05+shoulder*fade*broad
+	var relief := 0.0
+	if variant in [1,4]:
+		var fall := 1.0 if variant==1 or side<0 else -1.0
+		relief=fall*(2.3+1.8*sin(d*0.041+x*0.086))*smoothstep(9.0,29.0,x)
+	elif variant in [2,5]:
+		var cliff := (variant==2 and side<0) or (variant==5 and side>0)
+		var rise := (9.0+3.2*sin(d*0.072+x*0.22)+1.4*cos(d*0.14-x*0.16)) if cliff else -(4.4+1.6*sin(d*0.09+x*0.08))
+		relief=rise*smoothstep(8.0,19.5 if cliff else 28.0,x)
+	return base+scenic_fade*relief
 
-func _grass(terrain: RefCounted, a: Vector3, x: Vector3) -> void:
+func _grass(terrain: RefCounted, a: Vector3, x: Vector3, variant: int) -> void:
 	for k in 17:
 		var p := a+x*rng.randf_range(6.25,14.0)+Vector3.FORWARD*rng.randf_range(0,4)
+		p.y=_verge_height(absf(p.x),-p.z,variant,int(x.x))-0.025
 		var h := rng.randf_range(0.07,0.30)
 		var green := Color("4c512c").lerp(Color("9b9a65"),rng.randf())
 		for blade in 4:
@@ -535,11 +572,10 @@ func _pine(m: RefCounted, far: RefCounted, p: Vector3, h: float, amber: bool) ->
 	var tint := Color(0.67,0.89,0.82) if not amber else Color(1.0,0.61,0.22)
 	var width := h*rng.randf_range(0.185,0.265)
 	var first := rng.randf()<0.5
-	p.y = -0.16
 	var tilt := rng.randf_range(-0.38,0.38)
 	var axis := Vector3.RIGHT.rotated(Vector3.UP,tilt)*width
 	if absf(p.x)<21.0:
-		Conifer.grow(m,p,h,false,hash(p))
+		Conifer.grow(m,p,h,route==Profile.WINTER,hash(p))
 	else:
 		_foliage(m,p,h,axis,first,tint)
 		_foliage(m,p,h,axis.rotated(Vector3.UP,PI*0.5),first,tint)

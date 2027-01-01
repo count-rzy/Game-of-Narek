@@ -16,6 +16,21 @@ void vertex() {
 }
 void fragment() {
 	vec3 tint = COLOR.rgb;
+	// Dedicated water ID in the existing terrain batch (not the road shader).
+	// Calm river/irrigation reflections: procedural normal ripples and specular
+	// response, no extra screen texture, full-screen pass or geometry nodes.
+	if (material>0.925 && material<0.955) {
+		vec2 p = local_pos.xz;
+		float a=sin(p.x*1.1+p.y*3.3+TIME*1.45);
+		float b=sin(p.x*2.2-p.y*1.7-TIME*1.1);
+		float c=sin(p.x*0.52+p.y*0.91+TIME*0.65);
+		vec3 wave=vec3(a*0.075,0.0,b*0.095);
+		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*wave);
+		ALBEDO=tint*(0.66+0.23*a+0.13*b+0.18*c);
+		ROUGHNESS=0.23+0.08*abs(b);
+		SPECULAR=0.61;
+		METALLIC=0.12;
+	} else {
 	if (winter && material<0.2) {
 		// Choose dominant projections by slope. Rock striations wrap around
 		// ledges instead of stretching across the faces parallel to the road.
@@ -69,5 +84,6 @@ void fragment() {
 		// Wind-packed snow and matte powder; subtle grains, not glitter.
 		float drift=texture(soil,local_pos.xz*0.31).r;
 		ROUGHNESS=mix(0.68,0.96,smoothstep(0.12,0.55,drift));
+	}
 	}
 }

@@ -4,6 +4,7 @@ const Profile = preload("profile.gd")
 const Asphalt = preload("asphalt.gdshader")
 const Scenery = preload("scenery.gdshader")
 var index := -9999
+var variant := 0
 var surfaces: Array[MeshInstance3D] = []
 var paint := ShaderMaterial.new()
 var ground := ShaderMaterial.new()
@@ -64,7 +65,7 @@ func _init(track := Profile.ALPINE, noise_map: Texture2D = null) -> void:
 		surface.name = ["Asphalt","Furniture","Verge","Trees","DistantTrees","Sakura"][i]
 		surface.material_override = finishes[i]
 		# The renderer culls before the vertex shader bends and lifts the strip.
-		surface.extra_cull_margin = 16.0
+		surface.extra_cull_margin = 2.0
 		if i in [0,2,4]:
 			surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if i==1 and route==Profile.JAPAN:
@@ -107,8 +108,9 @@ func place_lanterns(positions: PackedVector3Array) -> void:
 		lanterns.append(p+Vector3(Profile.sample(bend,t),Profile.sample(rise,t),0))
 
 
-func assign(i: int, meshes: Array) -> void:
+func assign(i: int, meshes: Array, scenic_variant := 0) -> void:
 	index = i
+	variant = scenic_variant
 	var bend := Profile.coefficients(i,0,route)
 	var rise := Profile.coefficients(i,1,route)
 	for material in materials:
@@ -116,7 +118,18 @@ func assign(i: int, meshes: Array) -> void:
 		material.set_shader_parameter("bend",bend)
 		material.set_shader_parameter("rise",rise)
 	for n in surfaces.size():
-		surfaces[n].mesh = meshes[n]
+		var mesh: ArrayMesh = meshes[n]
+		surfaces[n].mesh = mesh
+		# Culling operates before shader deformation. A translated and lifted
+		# spline can otherwise vanish at its real, much wider curved position.
+		var bounds := mesh.get_aabb()
+		var t0 := -bounds.end.z/Profile.SPAN
+		var t1 := -bounds.position.z/Profile.SPAN
+		var x_range := Profile.extrema(bend,t0,t1)
+		var y_range := Profile.extrema(rise,t0,t1)
+		bounds.position += Vector3(x_range.x,y_range.x,0)
+		bounds.size += Vector3(x_range.y-x_range.x,y_range.y-y_range.x,0)
+		surfaces[n].custom_aabb = bounds
 	sign_label.text = "%.1f" % (i*0.1) if i>0 else "N"
 	sign_label.font_size = clampi(310 / sign_label.text.length(),24,56)
 	sign_label.position = Vector3(6.9+bend.x,1.65+rise.x,0.054)
