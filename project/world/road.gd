@@ -2,6 +2,7 @@ extends Node3D
 
 const Batch = preload("../art/mesh_builder.gd")
 const Profile = preload("profile.gd")
+const Conifer = preload("conifer.gd")
 const Sector = preload("sector.gd")
 const Winter = preload("winter.gd")
 const Japan = preload("japan.gd")
@@ -489,8 +490,11 @@ func _pine(m: RefCounted, far: RefCounted, p: Vector3, h: float, amber: bool) ->
 	p.y = -0.16
 	var tilt := rng.randf_range(-0.38,0.38)
 	var axis := Vector3.RIGHT.rotated(Vector3.UP,tilt)*width
-	_foliage(m,p,h,axis,first,tint)
-	_foliage(m,p,h,axis.rotated(Vector3.UP,PI*0.5),first,tint)
+	if absf(p.x)<21.0:
+		Conifer.grow(m,p,h,false,hash(p))
+	else:
+		_foliage(m,p,h,axis,first,tint)
+		_foliage(m,p,h,axis.rotated(Vector3.UP,PI*0.5),first,tint)
 	_foliage(far,p,h,axis,first,tint)
 
 

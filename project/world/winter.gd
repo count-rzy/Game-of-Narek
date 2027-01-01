@@ -1,5 +1,6 @@
 extends RefCounted
 ## Snowbound pass. All local details are baked once into the standard sector batches.
+const Conifer = preload("conifer.gd")
 const Profile = preload("profile.gd")
 const SNOW := Color(0.91,0.95,1.0,0.5)
 const ROCK := Color(0.30,0.34,0.42,0.05)
@@ -122,7 +123,10 @@ func _fir(near_trees: RefCounted, far_trees: RefCounted, p: Vector3, h: float) -
 	var axis := Vector3.RIGHT.rotated(Vector3.UP,rng.randf_range(-0.39,0.39))*h*rng.randf_range(0.28,0.39)
 	var tint := Color("77959e").lerp(Color("e8f6ff"),rng.randf())
 	var u := 0.002 if rng.randf()<0.5 else 0.502
+	if absf(p.x)<23.0 and h>3.8:
+		Conifer.grow(near_trees,p,h,true,hash(p))
 	for i in 3:
+		if i<2 and absf(p.x)<23.0 and h>3.8: continue
 		var batch := far_trees if i==2 else near_trees
 		var x := axis.rotated(Vector3.UP,PI*0.5) if i==1 else axis
 		batch.face(p-x,p+x,p+x+Vector3.UP*h,p-x+Vector3.UP*h,tint)
@@ -159,13 +163,28 @@ func _chalet(m: RefCounted, p: Vector3, side: int, style: int) -> void:
 	var ice := Color("cbdcea")
 	m.box(p+Vector3.UP*1.19,Vector3(8.22,3.08,7.84),Color("c8bba7",0.90))
 	m.box(p+Vector3.UP*4.0,Vector3(8.14,2.6,7.78),boards)
-	# Horizontal timber courses and posts, with a projecting upper balcony.
-	for i in 10:
-		m.box(p+Vector3.UP*(2.85+0.24*i),Vector3(8.23,0.048,7.84),boards.darkened(0.28))
+	# Individual staggered stone courses and chamfered timber corner joints.
+	for face: Vector3 in [Vector3.BACK,Vector3.LEFT*side]:
+		var across := Vector3.UP.cross(face)
+		var wall := p+face*4.14
+		var basis := Basis(across,Vector3.UP,face)
+		for row in 4:
+			for j in range(-5,6):
+				var at: Vector3 = wall+across*(j*0.73+(0.34 if row%2 else 0))+Vector3.UP*(0.22+row*0.35)
+				var stone := Color("8c857c",0.85).darkened(0.07*posmod(j+row,3))
+				m.box(at,Vector3(0.69,0.31,0.16),stone,basis)
+	for i in 12:
+		var y := 2.82+0.206*i
+		m.box(p+Vector3.UP*y,Vector3(8.23,0.035,7.84),boards.darkened(0.22))
+		# Alternating projecting ends at the four corners break the cube silhouette.
+		for dx: float in [-3.98,3.98]:
+			for dz: float in [-3.77,3.77]:
+				m.box(p+Vector3(dx,y,dz),Vector3(0.29,0.17,0.47) if i%2 else Vector3(0.47,0.17,0.29),boards.lightened(0.08))
 	for dx in [-3.98,-1.14,1.14,3.98]:
 		m.box(p+Vector3(dx,2.75,3.96),Vector3(0.19,5.15,0.18),beam)
 	for dz in [-3.77,-1.15,1.15,3.77]:
 		m.box(p+Vector3(-4.14*side,2.75,dz),Vector3(0.18,5.15,0.19),beam)
+
 	for face: Vector3 in [Vector3.BACK,Vector3.LEFT*side]:
 		var wall := p+face*(3.94 if face.z>0 else 4.14)
 		var across := Vector3.UP.cross(face)
@@ -186,13 +205,45 @@ func _chalet(m: RefCounted, p: Vector3, side: int, style: int) -> void:
 		var centre := p+Vector3(0,5.28,dz)
 		m.face(centre+Vector3.LEFT*4.1,centre+Vector3.RIGHT*4.1,centre+Vector3.UP*2.84,centre+Vector3.UP*2.84,boards)
 	_window(m,p+Vector3(0,6.27,3.91),Vector3.BACK,trim)
-	for dx in [-1,1]:
+	for dx: float in [-1,1]:
 		var eave := p+Vector3(5.16*dx,4.73,0)
 		var ridge := p+Vector3.UP*8.08
-		m.beam(eave,ridge,10.48,0.28,beam)
-		m.beam(eave+Vector3.UP*0.33,ridge+Vector3.UP*0.33,10.54,0.42,WHITE)
-		m.beam(eave+Vector3.BACK*5.25,ridge+Vector3.BACK*5.25,0.11,0.14,boards)
-		m.beam(p+Vector3(dx*3.94,3.95,3.96),eave+Vector3.BACK*3.96,0.17,0.17,beam)
+		# Thin roof, exposed rafters and a soft, irregular snow cap, not white planks.
+		m.beam(eave,ridge,10.48,0.14,beam)
+		for row in 12:
+			var z0 := -5.24+10.48*row/12.0
+			var z1 := -5.24+10.48*(row+1)/12.0
+			var drift0 := 0.16+0.09*sin(row*1.7+style)
+			var drift1 := 0.16+0.09*sin((row+1)*1.7+style)
+			var a := ridge+Vector3(0,0.20,z0)
+			var b := eave+Vector3(0,drift0,z0)
+			var c := eave+Vector3(0,drift1,z1)
+			var d := ridge+Vector3(0,0.20,z1)
+			m.face(a,b,c,d,WHITE)
+			m.face(b,eave+Vector3(0,0.035,z0),eave+Vector3(0,0.035,z1),c,ice)
+			var rafter := Vector3.BACK*(z0+0.22)
+			m.beam(eave+rafter-Vector3.UP*0.15,ridge+rafter-Vector3.UP*0.15,0.12,0.18,beam)
+			if row%2==0:
+				var icicle := eave+Vector3(0,-0.06,z0+0.33)
+				m.cylinder(icicle,Vector3.DOWN,0.25+drift0,0.042,0.001,ice,5)
+		for dz: float in [-5.25,5.25]:
+			m.beam(eave+Vector3.BACK*dz,ridge+Vector3.BACK*dz,0.14,0.20,boards)
+			m.beam(eave+Vector3(0,0.16,dz),ridge+Vector3(0,0.21,dz),0.16,0.14,WHITE)
+			m.beam(p+Vector3(dx*3.94,4.20,dz*0.74),eave+Vector3(0,-0.18,dz*0.74),0.18,0.18,beam)
+	# A projecting glazed dormer and shelter make each lodge more than one box.
+	var dormer := p+Vector3(-1.45*side,6.23,1.3)
+	m.box(dormer,Vector3(2.01,1.65,2.12),boards)
+	_window(m,dormer+Vector3(0,0.04,1.09),Vector3.BACK,trim)
+	for dx: float in [-1,1]:
+		m.beam(dormer+Vector3(dx*1.22,0.84,0),dormer+Vector3(0,1.62,0),2.72,0.17,beam)
+		m.beam(dormer+Vector3(dx*1.22,1.0,0),dormer+Vector3(0,1.78,0),2.78,0.16,WHITE)
+	for dx: float in [-1,1]:
+		var post := p+Vector3(dx*1.17,1.37,5.18)
+		m.box(post,Vector3(0.17,2.74,0.17),beam)
+		m.beam(post+Vector3.UP*0.6,post+Vector3(dx*-0.6,1.22,0),0.11,0.11,beam)
+	m.box(p+Vector3(0,2.76,4.57),Vector3(2.82,0.12,2.4),beam)
+	m.box(p+Vector3(0,2.87,4.57),Vector3(2.91,0.11,2.48),WHITE)
+
 	var flue := p+Vector3(side*2.35,7.23,-1.55)
 	m.box(flue,Vector3(0.84,3.53,0.91),Color("845347",0.85))
 	m.box(flue+Vector3.UP*1.78,Vector3(1.13,0.22,1.11),beam)
@@ -209,7 +260,15 @@ func _window(m: RefCounted, p: Vector3, face: Vector3, trim: Color) -> void:
 	m.box(p+face*0.12,Vector3(1.17,0.08,0.05),timber,frame)
 	for dx in [-0.84,0.84]:
 		m.box(p+across*dx,Vector3(0.30,1.36,0.1),trim,frame)
+		for row in 7:
+			m.box(p+across*dx+Vector3.UP*(row*0.17-0.51)+face*0.07,Vector3(0.28,0.10,0.045),trim.darkened(0.18),frame)
+		for y: float in [-0.46,0.46]:
+			m.box(p+across*dx+Vector3.UP*y+face*0.10,Vector3(0.29,0.032,0.022),beam_color(),frame)
 	m.box(p-Vector3.UP*0.72,Vector3(1.57,0.10,0.36),WHITE,frame)
+
+
+func beam_color() -> Color:
+	return Color("282a2a")
 
 
 func _fence(m: RefCounted, side: int, start: float, end: float) -> void:

@@ -24,6 +24,7 @@ func _init(track := Profile.ALPINE, noise_map: Texture2D = null) -> void:
 	ground.set_shader_parameter("road_normal",preload("../art/terrain/asphalt_02_nor_gl_1k.jpg"))
 	ground.set_shader_parameter("aggregate",preload("../art/terrain/asphalt_02_diff_1k.jpg"))
 	vegetation.shader = preload("trees.gdshader")
+	vegetation.set_shader_parameter("boughs",preload("../art/terrain/spruce_bough.png"))
 	vegetation.set_shader_parameter("crowns",preload("../art/terrain/conifers.png"))
 	forest_floor.shader = preload("terrain.gdshader")
 	forest_floor.set_shader_parameter("stone_normal",preload("../art/terrain/rock_face_nor_gl_1k.jpg"))

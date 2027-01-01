@@ -3,10 +3,30 @@ render_mode cull_disabled;
 #include "shape.gdshaderinc"
 uniform sampler2D crowns : source_color, filter_linear_mipmap, repeat_disable;
 uniform bool winter;
+uniform sampler2D boughs : source_color,filter_linear_mipmap,repeat_disable;
 void vertex() {
 	shape(VERTEX, NORMAL);
 }
 void fragment() {
+	if(COLOR.a<0.3) {
+		if(COLOR.a<0.12) {
+			ALBEDO=COLOR.rgb;
+			if(!OUTPUT_IS_SRGB) ALBEDO=pow(ALBEDO,vec3(2.2));
+			ALPHA=1.0;
+		} else {
+			vec4 needles=texture(boughs,UV);
+			ALBEDO=needles.rgb*COLOR.rgb;
+			ALPHA=needles.a;
+			if(winter) {
+				float snow=smoothstep(0.07,0.23,needles.g)*(0.48+0.40*float(FRONT_FACING));
+				ALBEDO=mix(ALBEDO*0.56,vec3(0.64,0.76,0.86),snow);
+			}
+		}
+		ALPHA_SCISSOR_THRESHOLD=0.42;
+		ROUGHNESS=0.94;
+		SPECULAR=0.22;
+		BACKLIGHT=ALBEDO*0.24;
+	} else {
 	vec4 pine = texture(crowns, UV);
 	ALPHA = pine.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.44;
@@ -29,4 +49,5 @@ void fragment() {
 		ALPHA_SCISSOR_THRESHOLD = 0.36;
 	}
 	ROUGHNESS = 0.92;
+	}
 }

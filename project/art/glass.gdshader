@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, unshaded;
+render_mode cull_disabled, unshaded, depth_prepass_alpha;
 #include "reflect.gdshaderinc"
 uniform sampler2D pines : source_color, filter_linear_mipmap, repeat_enable;
 uniform float travel;
@@ -13,6 +13,8 @@ void fragment() {
 	vec3 ray = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
 	float h = smoothstep(0.92,roof_height,panel.y);
 	float edge = abs(panel.x);
+	float fresnel=pow(1.0-clamp(abs(dot(NORMAL,VIEW)),0.0,1.0),4.0);
+	ALPHA=0.54+0.36*fresnel;
 	if (indoor) {
 		float strip = smoothstep(0.95,1.0,cos(ray.x*14.0+ray.z*5.0+panel.z));
 		ALBEDO = vec3(0.012,0.028,0.044)*(1.0+h)+vec3(0.135,0.181,0.215)*strip;

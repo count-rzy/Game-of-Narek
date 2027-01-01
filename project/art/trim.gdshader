@@ -3,6 +3,7 @@ render_mode cull_disabled;
 #include "dent.gdshaderinc"
 uniform int route = 0;
 uniform bool lamps = false;
+uniform bool rectangular_lenses = false;
 uniform int lens_type = 0;
 uniform float braking = 0.0;
 varying float damage;
@@ -30,15 +31,24 @@ void fragment() {
 	}
 	ROUGHNESS = mix(0.49-0.27*bright,0.81,bent);
 	METALLIC = 0.23+0.49*bright;
+	float rubber=1.0-smoothstep(0.012,0.045,max(COLOR.r,max(COLOR.g,COLOR.b)));
+	METALLIC*=1.0-rubber;
+	ROUGHNESS=mix(ROUGHNESS,0.86,rubber);
 	if(lamps) {
 		ALBEDO *= 1.0-0.95*bent;
 		float ring = abs(length(vec2(abs(abs(local.x)-0.567)-0.135,local.y-0.712))-0.081);
 		float reflector = 1.0-smoothstep(0.003,0.021,ring);
+		if(rectangular_lenses) reflector=0.40+0.60*pow(0.5+0.5*cos(local.y*168.0),4.0);
 		EMISSION = vec3(1.0,0.012,0.001)*(0.06+0.42*reflector+braking*(1.0+3.0*reflector))*(1.0-bent);
 		if (lens_type!=0) {
 			vec3 glow = lens_type==1 ? vec3(1.0,0.28,0.012) : vec3(1.0,0.008,0.07);
 			EMISSION += glow*(0.27+1.75*reflector)*(1.0-bent);
 		}
+		if(rectangular_lenses && abs(local.x)>0.708) {
+			EMISSION=vec3(0.49,0.13,0.012)*(0.26+0.25*reflector)*(1.0-bent);
+		}
+		METALLIC=0.0;
+		ROUGHNESS=0.27;
 	}
 	if(!lamps && lens_type!=0 && local.z < -2.318 && local.y > 0.523 && abs(local.x)>0.462){
 		EMISSION += lens_type==1 ? vec3(2.6,1.1,0.06) : vec3(1.72,2.37,3.25);

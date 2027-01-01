@@ -1,6 +1,7 @@
 extends RefCounted
 ## Ten 10 m lots on each bank. H/L are high/low homes, M/N are their shop
 ## variants, S a flowering garden, P the shrine grounds with a pagoda.
+const Conifer = preload("conifer.gd")
 const STREETS := [
 	["MSHNLSPHNM", "NSMSSHNLSH"],
 	["NHMMLSHMSL", "MSNLHHNMSN"],
@@ -79,6 +80,14 @@ func _house(m: RefCounted, p: Vector3, side: int, kind: String) -> void:
 	m.box(p+Vector3.UP*0.087-x,Vector3(0.51,0.17,2.0),GRANITE)
 	if wooden:
 		m.box(middle+Vector3.UP*1.54,Vector3(depth+0.045,2.25,w*2+0.045),CEDAR)
+	if wooden:
+		for j in 14:
+			var z := lerpf(-w,w,j/13.0)
+			m.box(p+Vector3(0,1.52,z)-x*0.035,Vector3(0.10,2.19,0.045),CEDAR.darkened(0.22))
+	# Stone footings are laid courses rather than a uniform grey slab.
+	for j in 10:
+		var at := p+Vector3(0,0.10,lerpf(-w+0.3,w-0.3,j/9.0))-x*0.095
+		m.box(at,Vector3(0.18,0.32,w*0.18),GRANITE.lightened(0.035*(j%3)))
 	for y: float in [0.42,2.51,h-0.02] if high else [0.42,2.51]:
 		m.box(middle+Vector3.UP*y,Vector3(depth+0.18,0.21,w*2+0.18),frame)
 	for i in 4:
@@ -261,21 +270,36 @@ func _roof(m: RefCounted, base: Vector3, half_depth: float, w: float, plaster: C
 		var dx := Vector3.RIGHT*half_depth
 		m.face(base+end-dx,base+end+dx,ridge+end,ridge+end,plaster)
 		m.box(ridge+span*k,Vector3(0.30,0.41,0.24),TILE)
-		var bend := base+Vector3(k*half_depth*0.79,0.34,0)
-		var eave := base+Vector3(k*(half_depth+1.04),0.03,0)
-		m.face(ridge-span,bend-span,bend+span,ridge+span,TILE)
-		m.face(bend-span,eave-span,eave+span,bend+span,TILE)
-		m.box(eave,Vector3(0.16,0.21,span.z*2),INK)
-		# Individual rounded kawara ends catch the grazing sunset light.
-		var count := maxi(5,roundi(span.z*2.0/0.48))
-		for j in count:
-			var tip := eave + Vector3.BACK*(-span.z+(j+0.5)*span.z*2.0/count)
-			m.cylinder(tip+Vector3.UP*0.055,Vector3.RIGHT*k,0.23,0.085,0.077,TILE,8,false)
-		# Weathered gutter and bracket geometry stay within the eave footprint.
-		m.beam(eave-Vector3.UP*0.12-span,eave-Vector3.UP*0.12+span,0.11,0.09,TIMBER)
-		for z: Vector3 in [span,-span]:
-			m.beam(ridge+z,bend+z,0.13,0.15,INK)
-			m.beam(bend+z,eave+z,0.13,0.15,INK)
+		var edge := half_depth+1.04
+		var curve: Array[Vector3] = []
+		for row in 9:
+			var t := float(row)/8
+			var y := half_depth*0.54*pow(1.0-t,1.6)+0.14*pow(t,8)
+			curve.append(base+Vector3(k*edge*t,y,0))
+		for row in 8:
+			var a := curve[row]
+			var b := curve[row+1]
+			m.face(a-span,b-span,b+span,a+span,TILE)
+			for z: Vector3 in [span,-span]:
+				m.beam(a+z,b+z,0.16,0.13,INK)
+			# Twelve raised tile runs, each follows the curved roof rather than lying flat.
+			for column in 13:
+				var line := Vector3.BACK*lerpf(-span.z,span.z,column/12.0)+Vector3.UP*0.038
+				m.beam(a+line,b+line,0.059,0.045,TILE.lightened(0.12))
+		var eave := curve[8]
+		m.box(eave-Vector3.UP*0.07,Vector3(0.16,0.19,span.z*2),TIMBER)
+		for j in 13:
+			var tip := eave+Vector3.BACK*lerpf(-span.z,span.z,j/12.0)
+			m.cylinder(tip+Vector3.UP*0.047,Vector3.RIGHT*k,0.21,0.073,0.073,TILE,8,false)
+			# Exposed bracket below each third rafter catches grazing sunlight.
+			if j%3==0:
+				m.beam(tip-Vector3.UP*0.17,tip-Vector3.RIGHT*k*0.84-Vector3.UP*0.45,0.15,0.13,TIMBER)
+		m.beam(eave-Vector3.UP*0.19-span,eave-Vector3.UP*0.19+span,0.12,0.10,INK)
+		# Ridge is built from overlapping cap tiles.
+		if k==1:
+			for j in 17:
+				var cap := ridge+Vector3(0,0.14,lerpf(-span.z,span.z,j/16.0))
+				m.cylinder(cap,Vector3.BACK,0.44,0.13,0.12,TILE,8,false)
 
 
 func _lantern(m: RefCounted, p: Vector3) -> void:
@@ -464,6 +488,9 @@ func _cedars(trees: RefCounted, distant: RefCounted, side: int) -> void:
 		var h := rng.randf_range(8.0,18.0)
 		var axis := Vector3.RIGHT*h*rng.randf_range(0.14,0.22)
 		var u := 0.002 if i%2==0 else 0.502
+		if i%5==0:
+			Conifer.grow(trees,p,h,false,hash(p))
 		for mesh in [trees,distant]:
+			if mesh==trees and i%5==0: continue
 			mesh.face(p-axis,p+axis,p+axis+Vector3.UP*h,p-axis+Vector3.UP*h,Color("82a9a6"))
 			mesh.uvs.append_array([Vector2(u,1),Vector2(u+0.496,1),Vector2(u+0.496,0),Vector2(u,0)])
