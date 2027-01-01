@@ -3,11 +3,12 @@ extends SceneTree
 const Suspension = preload("res://driving/suspension.gd")
 const Profile = preload("res://world/profile.gd")
 const Surface = preload("res://world/road_surface.gd")
-const Fastback = preload("res://art/fastback.gd")
+const Clearance = preload("res://art/kx81_clearance.gd")
 const Scenic = preload("res://world/scenic.gd")
 const ZERO := [0.0,0.0,0.0,0.0]
 var failed:=false
 var game
+var clearance: Clearance
 var sample_count:=0
 var max_gap:=0.0
 var max_visible:= -10.0
@@ -89,11 +90,10 @@ func sample_routes() -> void:
 
 func assert_visual_contact(label: String, check_mesh := true) -> void:
 	var spring: Suspension=game.motion.suspension
-	for wheel: Node3D in game.car.wheels:
-		var mesh:=wheel.get_child(0) as MeshInstance3D
-		# Recalculate independent ground contact from actual rendered transforms,
-		# to catch wheel offsets that are omitted or incorrectly applied.
-		var centre: Vector3=wheel.global_transform*Vector3(mesh.position.x,0,0)
+	for i in game.car.wheels.size():
+		var wheel:Node3D=game.car.wheels[i]
+		var tyre: MeshInstance3D=game.car.wheel_tyres[i]
+		var centre: Vector3=game.car.spins[i].global_position
 		var axis:= (wheel.global_transform.basis*Vector3.RIGHT).normalized()
 		var bottom:=centre-(Vector3.UP-axis*axis.y).normalized()*Suspension.RADIUS
 		var d: float=game.road.origin*Profile.SPAN-bottom.z
@@ -102,20 +102,18 @@ func assert_visual_contact(label: String, check_mesh := true) -> void:
 		max_gap=maxf(max_gap,absf(gap))
 		check(absf(gap-0.001)<0.008,label+" tyre stays on surface (%.4f m)" % gap)
 		if check_mesh:
-			var transform: Transform3D=game.car.shell.global_transform.affine_inverse()*mesh.global_transform
-			var verts: PackedVector3Array=mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-			for i in range(0,verts.size(),2):
-				var p: Vector3=transform*verts[i]
-				var edge:=Fastback.underside(p.z)
-				if p.y<=edge+0.004: continue
-				var shoulder:=Fastback.profile(p.z).y-0.105
-				var t:=clampf((p.y-edge)/maxf(0.001,shoulder-edge),0.0,1.0)
-				var extent:=absf(Fastback.side_point(p.z,t,signf(p.x)).x)
-				max_visible=maxf(max_visible,absf(p.x)-extent)
-				sample_count+=1
-				if absf(p.x)-extent>0.008:
-					check(false,label+" exterior tyre clipping")
-					break
+			for mesh: MeshInstance3D in [tyre,game.car.wheel_alloys[i]]:
+				var transform: Transform3D=game.car.shell.global_transform.affine_inverse()*mesh.global_transform
+				var verts: PackedVector3Array=mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+				for j in range(0,verts.size(),4):
+					var q: Vector3=transform*verts[j]
+					var extent:=clearance.panel_x(q)
+					if extent<=0.0: continue
+					max_visible=maxf(max_visible,absf(q.x)-extent)
+					sample_count+=1
+					if absf(q.x)-extent>0.008:
+						check(false,label+" actual v5 exterior tyre clipping %.4f m" % (absf(q.x)-extent))
+						break
 
 func real_scene() -> void:
 	game=load("res://drive.tscn").instantiate()
@@ -123,6 +121,7 @@ func real_scene() -> void:
 	root.add_child(game)
 	game.set_physics_process(false)
 	for i in 3: await process_frame
+	clearance=Clearance.new(game.car.materials["Body_Paint_Midnight_Titanium"].mesh)
 	for route in [Profile.ALPINE,Profile.WINTER,Profile.JAPAN]:
 		var style: String=["factory","firm","coil"][route]
 		var rim: String=["steel","bronze","silver"][route]

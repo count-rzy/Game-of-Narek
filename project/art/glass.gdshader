@@ -1,8 +1,10 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded, depth_prepass_alpha;
+#include "dent.gdshaderinc"
 #include "reflect.gdshaderinc"
 #include "photo_reflect.gdshaderinc"
 uniform bool premium=false;
+uniform bool kx81=false;
 uniform sampler2D pines : source_color, filter_linear_mipmap, repeat_enable;
 uniform float travel;
 uniform bool indoor = false;
@@ -10,6 +12,7 @@ uniform float roof_height = 1.4;
 varying vec3 panel;
 void vertex() {
 	panel = VERTEX;
+	if(kx81) crumple(VERTEX);
 }
 void fragment() {
 	vec3 ray = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
@@ -61,7 +64,11 @@ void fragment() {
 		reflection += vec3(0.12,0.075,0.042)*smoothstep(0.31,0.84,-panel.x);
 		ALBEDO = reflection*(1.0-0.66*trees)*horizon + vec3(0.003,0.005,0.008);
 	}
-	if (panel.z>0.66 && abs(panel.x)<0.67 && roof_height<1.45) {
+	if(kx81){
+		ALPHA=0.80+0.17*fresnel;
+		ALBEDO=ALBEDO*0.56;
+	}
+	if (!kx81 && panel.z>0.66 && abs(panel.x)<0.67 && roof_height<1.45) {
 		float heater = smoothstep(0.94,1.0,cos(panel.z*56.0))*(1.0-smoothstep(0.004,0.014,abs(dFdx(panel.x))));
 		ALBEDO *= 1.0-0.19*heater;
 		if(premium) ALBEDO+=vec3(0.07,0.045,0.025)*heater;

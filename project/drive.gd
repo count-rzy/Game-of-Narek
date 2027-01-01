@@ -205,8 +205,7 @@ func _route_visuals(route: int) -> void:
 		get_viewport().screen_space_aa = default_aa
 	elif RenderingServer.get_current_rendering_method()!="gl_compatibility":
 		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if OS.has_feature("mobile") else Viewport.SCREEN_SPACE_AA_SMAA
-	for material in [car.glass,car.rust,car.chrome,car.brake]:
-		material.set_shader_parameter("route",route)
+	car.set_route(route)
 	for other in traffic.vehicles:
 		other.panes.set_shader_parameter("route",route)
 

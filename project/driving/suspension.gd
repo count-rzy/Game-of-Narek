@@ -5,13 +5,13 @@ extends RefCounted
 const Profile = preload("../world/profile.gd")
 const Surface = preload("../world/road_surface.gd")
 const Scenic = preload("../world/scenic.gd")
-const WHEEL_X := 0.861
+const WHEEL_X := 0.896
 const FRONT_Z := -1.39
 const REAR_Z := 1.39
 const WHEEL_Y := 0.348
 const RADIUS := 0.347
-const FRONT_INSET := 0.150
-const REAR_INSET := 0.115
+const FRONT_INSET := 0.049
+const REAR_INSET := 0.026
 const MOUNTS := [Vector2(-WHEEL_X,FRONT_Z),Vector2(-WHEEL_X,REAR_Z),
 	Vector2(WHEEL_X,FRONT_Z),Vector2(WHEEL_X,REAR_Z)]
 const SUM_X2 := 4.0*WHEEL_X*WHEEL_X
@@ -67,6 +67,11 @@ func ground_at(d: float,x: float) -> float:
 	var curb:=lerpf(0.15,0.045,fade)
 	return base+curb*smoothstep(profile.width,profile.width+0.05,absf(lateral))
 
+static func visual_steering(angle: float) -> float:
+	# KX-81's larger wheel requires less maximum visual lock; the arcade
+	# horizontal steering/lateral controller is unchanged.
+	return angle*0.61
+
 func contacts(d: float,x: float,heading: float,grade: float,steering: float) -> PackedFloat32Array:
 	# Sample each visible tire footprint at its own x/z on the rendered
 	# road. The lower point of the steered/graded wheel circle is projected
@@ -77,7 +82,7 @@ func contacts(d: float,x: float,heading: float,grade: float,steering: float) -> 
 	for i in MOUNTS.size():
 		var mount: Vector2=MOUNTS[i]
 		var front:=mount.y<0.0
-		var turn:=Basis(Vector3.UP,-steering if front else 0.0)
+		var turn:=Basis(Vector3.UP,-visual_steering(steering) if front else 0.0)
 		var inset:=FRONT_INSET if front else REAR_INSET
 		var centre:=Vector3(mount.x,WHEEL_Y,mount.y)+turn*Vector3(-signf(mount.x)*inset,0.0,0.0)
 		var axis: Vector3=(basis*turn*Vector3.RIGHT).normalized()

@@ -32,7 +32,7 @@ void fragment(){
 	// Corrosion grows around lower seams and wheel lips, not random camouflage.
 	float axle_gap=min(abs(p.z-1.39),abs(p.z+1.39));
 	float arch_radius=length(vec2(axle_gap,p.y-0.348));
-	float arch_edge=(1.0-smoothstep(0.009,0.050,abs(arch_radius-0.446)))*smoothstep(0.78,0.92,abs(p.x));
+	float arch_edge=(1.0-smoothstep(0.009,0.050,abs(arch_radius-0.397)))*smoothstep(0.78,0.92,abs(p.x));
 	float tide_height=0.37+(noise(uv*6.3)-0.5)*0.19+(noise(uv*19.0)-0.5)*0.065;
 	float sill=1.0-smoothstep(tide_height-0.065,tide_height+0.046,p.y);
 	float location=clamp(sill*0.81+arch_edge*0.65,0.0,1.0);
@@ -60,21 +60,21 @@ void fragment(){
 	ALBEDO=mix(ALBEDO,vec3(0.073,0.051,0.036),road_dirt);
 	ALBEDO *= (1.0-0.38*rim)*(0.88+0.12*smoothstep(0.14,0.73,p.y));
 	float micro = noise(uv*87.0);
-	ROUGHNESS=clamp(mix(0.42-clean*0.09-polished*0.16+0.08*(micro-0.5),clamp(surface.b+0.15,0.79,0.99),oxide)+road_dirt*0.3+scratch*0.23,0.16,0.98);
+	ROUGHNESS=clamp(mix(0.42-clean*0.11-polished*0.07+0.08*(micro-0.5),clamp(surface.b+0.15,0.79,0.99),oxide)+road_dirt*0.3+scratch*0.23,0.16,0.98);
 	AO=1.0-0.23*oxide*chip-0.15*road_dirt;
 	SPECULAR=mix(0.51,0.16,oxide);
 	// Normal perturbation for pitted rust and fine orange-peel paint.
 	vec3 tangent=normalize(dFdx(VERTEX)+vec3(0.00001));
 	vec3 bitangent=normalize(cross(NORMAL,tangent)+vec3(0.00001));
-	float relief=(micro-0.5)*(0.028+0.04*oxide);
+	float relief=(micro-0.5)*(0.018+0.04*oxide);
 	vec2 real_bump=surface.rg*2.0-1.0;
 	NORMAL=normalize(NORMAL+(tangent*real_bump.x+bitangent*real_bump.y)*oxide*0.52);
 	NORMAL=normalize(NORMAL+tangent*relief*0.3+bitangent*(grain-0.5)*(0.008+0.04*oxide));
-	METALLIC=mix(0.12+polished*0.11,0.028,oxide);
+	METALLIC=mix(0.22+clean*0.15+polished*0.18,0.028,oxide);
 	// Restored enamel has a restrained optical clear coat. Unrestored paint
 	// and exposed oxide stay satin/matte.
-	CLEARCOAT=(0.02+clean*0.38+polished*0.18)*pow(1.0-oxide,2.0)*(1.0-road_dirt);
-	CLEARCOAT_ROUGHNESS=0.42-clean*0.21-polished*0.065;
+	CLEARCOAT=(0.02+clean*0.30+polished*0.68)*pow(1.0-oxide,2.0)*(1.0-road_dirt);
+	CLEARCOAT_ROUGHNESS=0.42-clean*0.23-polished*0.15;
 	vec3 dir=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,normalize(NORMAL));
 	float fres=pow(1.0-clamp(abs(dot(NORMAL,VIEW)),0.0,1.0),4.0);
 	float coat=(1.0-oxide)*(1.0-scratch)*(0.07+0.12*clean+0.14*polished)*(1.0-road_dirt);

@@ -83,3 +83,14 @@ above are reused for player materials; no new texture downloads are
 needed. The contact-shadow mesh is a lightweight underbody/tire
 approximation, not screen-space ambient occlusion. A/B renders are
 reproducible using `qa/quality_capture.gd` with a graphical renderer.
+
+
+## KX-81 — original player car
+
+`project/art/vehicles/Narek-KX81-v5.glb` is the owner's approved original
+KX-81 v5 study, created for Game of Narek. No trademarked or third-party
+car model was imported. Asset SHA-256:
+`10cf0ab83de6b243aac6951ad3772ed1132fed5ea66152281f2ccb38fcb86440`.
+The game's material adapters preserve its geometry, all four independent
+wheel nodes and original mesh material roles. Photo corrosion/sky sources
+listed above are reused; custom garage rims and aero are generated locally.
