@@ -43,7 +43,7 @@ void fragment() {
 		bool bridge_steel=!street && abs(local.x)>6.1 && local.y>2.0 && COLOR.b>COLOR.r*1.10;
 		if (rail || bridge_steel) {
 			kind = 4; uv=wall*vec2(0.85,2.7); metal=0.72; rough_min=0.36;
-		} else if (local.y < 0.035 && abs(local.x)<(street?3.45:5.25)) {
+		} else if (local.y < 0.12 && abs(local.x)<(street?3.45:5.25)) {
 			// Paint stays readable rather than becoming gravel.
 			kind=6; uv=local.xz*0.45; normal_power=0.25; contrast=0.22;
 		} else if (street && COLOR.a<0.55) {

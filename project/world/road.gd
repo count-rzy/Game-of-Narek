@@ -8,6 +8,7 @@ const Sector = preload("sector.gd")
 const Winter = preload("winter.gd")
 const Japan = preload("japan.gd")
 const Scenic = preload("scenic.gd")
+const Surface = preload("road_surface.gd")
 const POOL_SIZE := 10
 const VARIANTS := 7
 const LINE := Color("efe8cd")
@@ -361,7 +362,7 @@ func _template(variant: int) -> Array:
 	var distant := Batch.new()
 	var terrain := Batch.new()
 	root_contacts.clear()
-	var w := Vector3.RIGHT*path.width
+	Surface.append_mesh(road,route,variant)
 	var dry := variant in [2,5]
 	var bridge := Scenic.bridge(route,variant)
 	var open := route==Profile.ALPINE and variant in [1,4]
@@ -370,16 +371,15 @@ func _template(variant: int) -> Array:
 	for d in range(0,Profile.SPAN,Profile.STEP):
 		var a := Vector3(0,0,-d)
 		var b := Vector3(0,0,-d-Profile.STEP)
-		road.face(a-w,a+w,b+w,b-w,Color.WHITE)
 		if route==Profile.JAPAN:
 			_street(deco,terrain,a,b,d,variant)
 			continue
 		if d%10<4:
-			_strip(deco,a,b,0,0.15,Color("fbbc4e") if route==Profile.WINTER else LINE)
+			_strip(deco,a,b,0,0.15,Color("fbbc4e") if route==Profile.WINTER else LINE,0.014,variant)
 		for side: int in [-1,1]:
-			_strip(deco,a,b,side*4.88,0.128,LINE)
+			_strip(deco,a,b,side*4.88,0.128,LINE,0.014,variant)
 			var snow := route==Profile.WINTER
-			_strip(deco,a,b,side*5.56,0.65,Color("e1eafa") if snow else Color("a28e75"),-0.012)
+			_strip(deco,a,b,side*5.56,0.65,Color("e1eafa") if snow else Color("a28e75"),-0.012,variant)
 			var x := Vector3.RIGHT*side
 			if not snow and not bridge:
 				var spans := [5.6,6.6,8.4,10.5,12.0,14.0,16.5,19.0,25.0,36.0,52.0,82.0]
@@ -563,12 +563,12 @@ func _verge_debris(terrain: RefCounted,a: Vector3,side: int,variant: int) -> voi
 func _street(m: RefCounted, terrain: RefCounted, a: Vector3, b: Vector3, d: int, variant: int) -> void:
 	if d in [46,50] and not Scenic.rural(route,variant):
 		for j in range(-6,7):
-			_strip(m,a,b,j*0.48,0.28,LINE)
+			_strip(m,a,b,j*0.48,0.28,LINE,0.014,variant)
 	else:
-		_strip(m,a,b,0.0,0.108,Color("ffa132"))
+		_strip(m,a,b,0.0,0.108,Color("ffa132"),0.014,variant)
 	for side: int in [-1,1]:
-		_strip(m,a,b,side*(path.width-0.31),0.115,LINE)
-		_strip(m,a,b,side*(path.width-0.105),0.21,Color("666375"))
+		_strip(m,a,b,side*(path.width-0.31),0.115,LINE,0.014,variant)
+		_strip(m,a,b,side*(path.width-0.105),0.21,Color("666375"),0.014,variant)
 		var country := Scenic.rural(route,variant)
 		var f0 := smoothstep(0.0,12.0,minf(d,100-d)) if country else 0.0
 		var f1 := smoothstep(0.0,12.0,minf(d+Profile.STEP,100-d-Profile.STEP)) if country else 0.0
@@ -663,10 +663,24 @@ func _grass(terrain: RefCounted, a: Vector3, x: Vector3, variant: int) -> void:
 			terrain.face(foot,foot+Vector3.RIGHT*h*0.113,tip,tip,green)
 
 
-func _strip(m: RefCounted, a: Vector3, b: Vector3, x: float, width: float, c: Color, y := 0.009) -> void:
-	var l := Vector3(x-width*0.5,y,0)
-	var r := Vector3(x+width*0.5,y,0)
-	m.face(a+l,a+r,b+r,b+l,c)
+func _strip(m: RefCounted, a: Vector3, b: Vector3, x: float, width: float, c: Color, y := 0.014, variant := 0) -> void:
+	# Split at asphalt cross-section columns. Lift the painted ribbon a few
+	# millimetres above the matching triangles; shoulder ends retain zero.
+	var left := x-width*0.5
+	var right := x+width*0.5
+	var cuts := PackedFloat32Array([left])
+	for j in Surface.COLUMNS+1:
+		var cut := Surface.column_x(route,j)
+		if cut>left and cut<right: cuts.append(cut)
+	cuts.append(right)
+	for j in cuts.size()-1:
+		var l := cuts[j]
+		var r := cuts[j+1]
+		var al := Vector3(l,y+Surface.local_offset(route,variant,-a.z,l),0)
+		var ar := Vector3(r,y+Surface.local_offset(route,variant,-a.z,r),0)
+		var bl := Vector3(l,y+Surface.local_offset(route,variant,-b.z,l),0)
+		var br := Vector3(r,y+Surface.local_offset(route,variant,-b.z,r),0)
+		m.face(a+al,a+ar,b+br,b+bl,c)
 
 
 func _boulder(m: RefCounted, p: Vector3, scale_m: float) -> void:

@@ -42,6 +42,7 @@ var stopped := false
 var camera_yaw := 0.0
 var camera_grade := 0.0
 var camera_gap := 0.0
+var camera_heave := 0.0
 var reported_moving := false
 var reported_steering := false
 var reported_braking := false
@@ -271,7 +272,11 @@ func _physics_process(dt: float) -> void:
 	if motion.wall_speed>0:
 		ledger.impact(motion.wall_side,motion.wall_speed,motion.wall_speed>=Traffic.HARD_SIDE)
 	if ledger.result.is_empty():
+		var contact_position:=Vector2(motion.x,motion.distance)
+		var contact_speed:=motion.speed
 		traffic.advance(dt,motion,ledger)
+		if contact_position!=Vector2(motion.x,motion.distance) or contact_speed!=motion.speed:
+			motion.reconcile_suspension()
 	sound.update_drive(dt,motion,ledger)
 	if not ledger.result.is_empty():
 		# Accounting and simulation stop immediately, only the visual aftermath continues.
@@ -294,13 +299,15 @@ func _physics_process(dt: float) -> void:
 func _update_scene(dt: float, instant: bool) -> void:
 	var local_z := road.follow(motion.distance)
 	traffic.sync(road.origin,motion.distance)
-	var pos := Vector3(motion.x,motion.path.height_at(motion.distance),local_z)
+	if instant:
+		motion.snap_suspension()
+	var pos := Vector3(motion.x,motion.suspension.root_height,local_z)
 	road.weather_at(pos,motion.distance,dt)
 	car.position = pos
 	car.rotation = Vector3(atan(motion.grade),motion.heading,0.0)
 	var ratio := motion.speed/motion.speed_limit
-	var wheel_angle := motion.steer*lerpf(0.40,0.088,ratio)
-	car.pose(motion.travelled if dt>0 else 0.0,wheel_angle,motion.roll,motion.pitch,motion.braking)
+	car.pose(motion.travelled if dt>0 else 0.0,motion.wheel_angle(),motion.suspension.roll,
+		motion.suspension.pitch,motion.braking,motion.suspension.offsets,motion.suspension.heave)
 	car.damage(ledger.left,ledger.right)
 	car.glass.set_shader_parameter("travel",fmod(motion.distance/23.0,1.0))
 	car.rust.set_shader_parameter("travel",fmod(motion.distance/23.0,1.0))
@@ -312,10 +319,12 @@ func _update_scene(dt: float, instant: bool) -> void:
 	camera_yaw = yaw if instant else lerpf(camera_yaw,yaw,1.0-exp(-5.7*dt))
 	camera_grade = grade if instant else lerpf(camera_grade,grade,1.0-exp(-6.0*dt))
 	camera_gap = 0.0 if instant else lerpf(camera_gap,motion.acceleration*0.019,1.0-exp(-4.8*dt))
-	var behind := Vector3(0,1.82+0.18*ratio,6.65+ratio*0.52+camera_gap)
+	# Chase camera follows only a little sprung heave, not individual bumps.
+	camera_heave=0.0 if instant else lerpf(camera_heave,motion.suspension.heave*0.22,1.0-exp(-5.0*dt))
+	var behind := Vector3(0,1.82+0.18*ratio+camera_heave,6.65+ratio*0.52+camera_gap)
 	behind = behind.rotated(Vector3.RIGHT,camera_grade).rotated(Vector3.UP,camera_yaw)
 	camera.position = pos+behind
-	camera.rotation = Vector3(-0.099+camera_grade,camera_yaw,-motion.roll*0.12)
+	camera.rotation = Vector3(-0.099+camera_grade+motion.pitch*0.035,camera_yaw,-motion.roll*0.14)
 	if ledger.impact_time>0 and not stopped:
 		var impulse := ledger.impact_time*ledger.impact_time
 		camera.position.x += sin(ledger.impact_time*67)*impulse*0.22

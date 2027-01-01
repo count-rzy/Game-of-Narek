@@ -5,6 +5,7 @@ const Coach = preload("coachwork.gd")
 const Fastback = preload("fastback.gd")
 const Parts = preload("../garage/accessories.gd")
 const Catalog = preload("../garage/catalog.gd")
+const Suspension = preload("../driving/suspension.gd")
 const RUBBER := Coach.RUBBER
 const CHROME := Coach.CHROME
 const EDGE := Coach.EDGE
@@ -13,8 +14,8 @@ const ENAMEL := Color("ba582c")
 const TRIM := Color("bdb7a5")
 const BLACK := Color("222124")
 const GLASS := Color("273c49")
-const VISUAL_FRONT_OFFSET := 0.150
-const VISUAL_REAR_OFFSET := 0.115
+const VISUAL_FRONT_OFFSET := Suspension.FRONT_INSET
+const VISUAL_REAR_OFFSET := Suspension.REAR_INSET
 const VISUAL_WHEEL_WIDTH := 0.76
 var shell := Node3D.new()
 var wheels: Array[Node3D] = []
@@ -25,6 +26,7 @@ var rust := ShaderMaterial.new()
 var glass := ShaderMaterial.new()
 var wear := Vector2(-1,-1)
 var spin := 0.0
+var ride_height := 0.0
 var rims := {}
 var aero := MeshInstance3D.new()
 var kits := {}
@@ -265,13 +267,17 @@ func equip(fit: Dictionary, stage: int, indoor: bool) -> void:
 	if kit!=0 and not kits.has(kit):
 		kits[kit] = Parts.kit(kit)
 	aero.mesh = kits.get(kit,null)
-	shell.position.y = (float(Catalog.value(fit,"suspension"))-1.0)*0.087
+	ride_height = (float(Catalog.value(fit,"suspension"))-1.0)*0.087
+	shell.position.y = ride_height
 
 
-func pose(travel: float, wheel_angle: float, roll: float, pitch: float, stopping: bool) -> void:
+func pose(travel: float, wheel_angle: float, roll: float, pitch: float, stopping: bool, wheel_offsets := PackedFloat32Array(), heave := 0.0) -> void:
 	spin = fmod(spin-travel/0.347,TAU)
-	for w in wheels:
+	for i in wheels.size():
+		var w:=wheels[i]
 		w.rotation = Vector3(spin, -wheel_angle if w.position.z<0 else 0.0, 0.0)
+		w.position.y = Suspension.WHEEL_Y + (wheel_offsets[i] if i<wheel_offsets.size() else 0.0)
+	shell.position.y = ride_height+heave
 	shell.rotation.z = roll
 	shell.rotation.x = pitch
 	brake.set_shader_parameter("braking",1.0 if stopping else 0.0)

@@ -2,6 +2,7 @@ extends RefCounted
 ## Fixed-step arcade model. Positions in metres, velocity in m/s, yaw in radians.
 const Profile = preload("../world/profile.gd")
 const Catalog = preload("../garage/catalog.gd")
+const Suspension = preload("suspension.gd")
 const MAX_SPEED := 52.0
 const HALF_CAR := 1.03
 const SHIFTS := [0.0, 11.8, 21.7, 32.2, 42.8, 54.0]
@@ -10,6 +11,7 @@ const GRIP := 14.5
 const BRAKE_FORCE := 10.9
 
 var path: Profile
+var suspension: Suspension
 var x := 2.4
 var distance := 0.0
 var speed := 0.0
@@ -48,6 +50,7 @@ var speed_limit := MAX_SPEED
 
 func _init(route := Profile.ALPINE) -> void:
 	path = Profile.new(route)
+	suspension = Suspension.new(route)
 	if route==Profile.JAPAN:
 		x = -path.lane
 
@@ -62,6 +65,8 @@ func configure(equipment: Dictionary, finish := 2) -> void:
 	var health: float = [0.68,0.86,1.0][finish]
 	torque *= health
 	speed_limit = MAX_SPEED*gearing*health
+	suspension.configure(spring_travel)
+	snap_suspension()
 
 
 func _powertrain(dt: float, gas: bool, brake: bool) -> void:
@@ -148,9 +153,35 @@ func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
 		elapsed += dt
 
 
+func wheel_angle() -> float:
+	return steer*lerpf(0.40,0.088,clampf(speed/speed_limit,0.0,1.0))
+
+func snap_suspension() -> void:
+	var t:=path.locate(distance)
+	grade=Profile.slope(path.rise,t)
+	suspension.snap(distance,x,heading,grade,wheel_angle())
+	roll=0.0
+	pitch=0.0
+	roll_velocity=0.0
+	pitch_velocity=0.0
+
+func reconcile_suspension() -> void:
+	var t:=path.locate(distance)
+	grade=Profile.slope(path.rise,t)
+	suspension.reconcile(distance,x,heading,grade,wheel_angle())
+	roll=suspension.roll-suspension.support_roll
+	pitch=suspension.pitch-suspension.support_pitch
+	roll_velocity=suspension.roll_velocity
+	pitch_velocity=suspension.pitch_velocity
+
 func _suspension(dt: float) -> void:
-	# Damped springs transfer the load gradually and settle after release.
-	roll_velocity += ((side_acceleration*0.0046*spring_travel-roll)*150.0-16.0*roll_velocity)*dt
-	pitch_velocity += ((acceleration*0.0039*spring_travel-pitch)*185.0-18.0*pitch_velocity)*dt
-	roll += roll_velocity*dt
-	pitch += pitch_velocity*dt
+	# Measure the new position, rather than yesterday's grade, after every
+	# fixed simulation tick. Report the dynamic angles relative to the
+	# support plane for the existing control/camera interface.
+	var t:=path.locate(distance)
+	grade=Profile.slope(path.rise,t)
+	suspension.advance(dt,distance,x,heading,grade,wheel_angle(),acceleration,side_acceleration)
+	roll=suspension.roll-suspension.support_roll
+	pitch=suspension.pitch-suspension.support_pitch
+	roll_velocity=suspension.roll_velocity
+	pitch_velocity=suspension.pitch_velocity
