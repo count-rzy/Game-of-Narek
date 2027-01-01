@@ -47,7 +47,7 @@ static func side_point(z: float,t: float,side: float) -> Vector3:
 	var opening:=1.0-smoothstep(0.392,0.448,axle_distance(z))
 	# Pronounced wheel haunch and sill tuck, soft shoulder break instead of a
 	# planar door slab. A small pressed crease catches a real specular highlight.
-	var x:=w-0.122*pow(1.0-t,2.1)+0.018*sin(PI*t)+0.020*exp(-pow((t-0.72)/0.14,2.0))
+	var x:=w-0.122*pow(1.0-t,2.1)+0.018*sin(PI*t)+0.032*exp(-pow((t-0.72)/0.11,2.0))
 	x+=opening*0.048*(1.0-t)
 	return Vector3(side*x,lerpf(underside(z),p.y-0.105,t),z)
 
@@ -126,10 +126,24 @@ static func bodywork(body: RefCounted,trim: RefCounted,color: Color) -> void:
 				var previous: PackedVector3Array=rows.back()
 				var inset:=Vector3.LEFT*side*0.21
 				trim.face(previous[0],row[0],row[0]+inset,previous[0]+inset,BLACK)
-				if axle_distance(z)<0.445:
-					# A turned-in steel lip and deep dark wheel tub; no flaring tyres.
-					trim.beam(previous[0],row[0],0.018,0.018,BLACK)
-					body.beam(previous[0]+Vector3.UP*0.009,row[0]+Vector3.UP*0.009,0.018,0.018,color)
+				if minf(axle_distance(z),axle_distance(old))<0.445:
+					# Pressed wheel-arch flange: continuous painted rim, turned inner lip.
+					var reach_a:=1.0-smoothstep(0.382,0.445,axle_distance(old))
+					var reach_b:=1.0-smoothstep(0.382,0.445,axle_distance(z))
+					var a0:=previous[0]+Vector3.RIGHT*side*0.004
+					var b0:=row[0]+Vector3.RIGHT*side*0.004
+					var a1:=side_point(old,0.085,side)+Vector3.RIGHT*side*(0.023*reach_a+0.004)
+					var b1:=side_point(z,0.085,side)+Vector3.RIGHT*side*(0.023*reach_b+0.004)
+					var a2:=side_point(old,0.25,side)+Vector3.RIGHT*side*0.002
+					var b2:=side_point(z,0.25,side)+Vector3.RIGHT*side*0.002
+					if side>0:
+						body.face(a0,a1,b1,b0,color)
+						body.face(a1,a2,b2,b1,color)
+						trim.face(a0,b0,b0+inset*0.12-Vector3.UP*0.006,a0+inset*0.12-Vector3.UP*0.006,BLACK)
+					else:
+						body.face(a0,b0,b1,a1,color)
+						body.face(a1,b1,b2,a2,color)
+						trim.face(a0,a0+inset*0.12-Vector3.UP*0.006,b0+inset*0.12-Vector3.UP*0.006,b0,BLACK)
 			rows.append(row);old=z
 		_grid(body,rows,color,side,true)
 		# Thin door gaps are traced precisely onto the curved skin.
@@ -175,13 +189,13 @@ static func _surface(m: RefCounted,metal: RefCounted,rows: Array,tint: Color,col
 		if not prev.is_empty():
 			for j in columns: m.face(prev[j],next[j],next[j+1],prev[j+1],tint)
 			if mold:
-				for k in [0,columns]: metal.beam(prev[k],next[k],0.013,0.013,TRIM)
+				for k in [0,columns]: metal.beam(prev[k],next[k],0.014,0.014,Color("b3bab8"))
 		prev=next
 	if mold:
 		for edge: Vector4 in [rows.front(),rows.back()]:
 			for j in columns:
 				var u: float=-1.0+2.0*j/columns;var v: float=-1.0+2.0*(j+1)/columns
-				metal.beam(Vector3(edge.z*u,edge.y+edge.w*(1-u*u),edge.x),Vector3(edge.z*v,edge.y+edge.w*(1-v*v),edge.x),0.016,0.014,BLACK)
+				metal.beam(Vector3(edge.z*u,edge.y+edge.w*(1-u*u),edge.x),Vector3(edge.z*v,edge.y+edge.w*(1-v*v),edge.x),0.016,0.014,Color("454e52"))
 
 static func _pane_edge(z: float,side: float) -> Vector3:
 	var base:=Vector3(side*0.754,deck_y(-0.85,0.754)+0.01,-0.85)
@@ -235,7 +249,7 @@ static func canopy(body: RefCounted, trim: RefCounted, glass: RefCounted, color:
 					if s>0: dest.face(prev[j],prev[j+1],next[j+1],next[j],tint)
 					else: dest.face(prev[j],next[j],next[j+1],prev[j+1],tint)
 				trim.beam(prev[0],next[0],0.012,0.012,TRIM)
-				trim.beam(prev[6],next[6],0.011,0.011,BLACK)
+				trim.beam(prev[6],next[6],0.012,0.012,Color("747d80"))
 				if z<=-0.09: body.beam(prev[6],next[6],0.041,0.035,color)
 			prev=next
 		# Rounded sail panel and side shoulder connect to the real backlight.

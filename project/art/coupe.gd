@@ -179,14 +179,14 @@ func _tail(body: RefCounted,m: RefCounted,lights: RefCounted) -> void:
 	for s: float in [-1,1]:
 		_lens_panel(m,contour,s,2.228,1.0,0.018,BLACK)
 		_lens_panel(m,contour,s,2.246,0.96,0.012,CHROME,true)
-		var main_top: Array=[Vector2(0.338,0.724),Vector2(0.356,0.773),Vector2(0.596,0.766),Vector2(0.647,0.738),Vector2(0.629,0.714)]
-		var main_low: Array=[Vector2(0.342,0.674),Vector2(0.348,0.710),Vector2(0.628,0.701),Vector2(0.654,0.673),Vector2(0.613,0.657)]
+		var main_top: Array=[Vector2(0.334,0.717),Vector2(0.352,0.781),Vector2(0.601,0.774),Vector2(0.655,0.737),Vector2(0.631,0.712)]
+		var main_low: Array=[Vector2(0.336,0.664),Vector2(0.341,0.707),Vector2(0.632,0.702),Vector2(0.658,0.669),Vector2(0.612,0.649)]
 		var amber: Array=[Vector2(0.645,0.753),Vector2(0.711,0.730),Vector2(0.730,0.682),Vector2(0.699,0.653),Vector2(0.658,0.664)]
 		var reverse: Array=[Vector2(0.302,0.685),Vector2(0.326,0.724),Vector2(0.342,0.716),Vector2(0.332,0.666),Vector2(0.311,0.668)]
-		_lens_panel(lights,main_top,s,2.253,1.0,0.016,Color(0.53,0.029,0.021,1.0))
-		_lens_panel(lights,main_low,s,2.253,1.0,0.013,Color(0.46,0.024,0.014,1.0))
-		_lens_panel(lights,amber,s,2.252,1.0,0.013,Color(0.75,0.39,0.065,0.64))
-		_lens_panel(lights,reverse,s,2.253,1.0,0.011,Color(0.57,0.60,0.54,0.84))
+		_lens_panel(lights,main_top,s,2.253,1.0,0.016,Color(0.83,0.043,0.026,1.0))
+		_lens_panel(lights,main_low,s,2.253,1.0,0.013,Color(0.70,0.033,0.024,1.0))
+		_lens_panel(lights,amber,s,2.252,1.0,0.013,Color(0.97,0.46,0.052,0.64))
+		_lens_panel(lights,reverse,s,2.253,1.0,0.011,Color(0.76,0.78,0.71,0.84))
 		# Optical facets and tiny retainers have real depth, the prism pattern
 		# is expressed in the lamp shader instead of huge painted grid lines.
 		for x in [0.316,0.700]:

@@ -147,7 +147,10 @@ func _sky() -> void:
 	sun.light_angular_distance = 0.72
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 94.0
+	sun.directional_shadow_max_distance = 78.0
+	sun.directional_shadow_split_1 = 0.31
+	sun.directional_shadow_blend_splits = true
+	sun.shadow_blur = 1.1
 	sun.rotation_degrees = Vector3(-11,-143,0)
 	if route!=Profile.ALPINE:
 		sun.light_angular_distance = 0.48
@@ -239,7 +242,7 @@ func _ridges() -> void:
 				var x := side*(69.0+221.0*t)
 				var peaks := 37.0+26.0*sin(z*0.009+side)+14.0*sin(z*0.027+side*1.7)
 				var envelope := sin(t*PI)*0.82+0.18*t
-				var erosion := mountain_noise.get_noise_2d(x,z)*26.0
+				var erosion := mountain_noise.get_noise_2d(x,z)*35.0 + mountain_noise.get_noise_2d(x*2.3,z*1.9)*7.0
 				var gullies := absf(mountain_noise.get_noise_2d(x*1.66+65.0,z*0.58))*14.5
 				erosion -= gullies*0.8
 				var foothill := smoothstep(0.04,0.25,t)
@@ -379,7 +382,7 @@ func _template(variant: int) -> Array:
 			_strip(deco,a,b,side*5.56,0.65,Color("e1eafa") if snow else Color("a28e75"),-0.012)
 			var x := Vector3.RIGHT*side
 			if not snow and not bridge:
-				var spans := [5.6,6.6,8.4,10.5,13.5,18.0,25.0,36.0,52.0,82.0]
+				var spans := [5.6,6.6,8.4,10.5,12.0,14.0,16.5,19.0,25.0,36.0,52.0,82.0]
 				for v in range(spans.size()-1):
 					var l: float=spans[v]
 					var r: float=spans[v+1]
@@ -389,9 +392,9 @@ func _template(variant: int) -> Array:
 					var pd := _verge_height(l,d+Profile.STEP,variant,side)
 					var shade := 0.90+0.12*sin(d*0.16+l*0.10+side+variant)
 					var tint := Color(verge.r*shade,verge.g*shade,verge.b*shade,0.5)
-					var rock_side := (variant==2 and side<0) or (variant==5 and side>0)
+					var rock_side := (variant==2 and side<0) or (variant==5 and side>0) or (variant in [0,6] and side<0)
 					if rock_side and l>=10.5:
-						var mix_rock := smoothstep(1.0,4.0,maxf(pa,pb))
+						var mix_rock := smoothstep(0.45,2.5,maxf(pa,pb))
 						tint=tint.lerp(Color(0.39,0.36,0.32,0.05),mix_rock)
 					terrain.face(a+x*l+Vector3.UP*pa,a+x*r+Vector3.UP*pb,b+x*r+Vector3.UP*pc,b+x*l+Vector3.UP*pd,tint)
 			if not snow and not bridge and d%8==0:
@@ -431,8 +434,15 @@ func _template(variant: int) -> Array:
 			if (variant in [0,6] and side==-1) or (cliff and d%8==0):
 				var rock := a+x*rng.randf_range(13,23)
 				var h := rng.randf_range(3.8,7.0) if not cliff else rng.randf_range(2.0,4.3)
-				rock.y=_verge_height(absf(rock.x),-rock.z,variant,side)-(0.72 if cliff else 0.45)
-				_boulder(terrain,rock,h)
+				# Rooted talus fragments at the cut's toe replace the giant floating blobs.
+				rock.x=side*(9.2+fmod(absf(rock.x),2.6))
+				rock.y=_verge_height(absf(rock.x),-rock.z,variant,side)-0.25
+				if d%12==0:
+					_boulder(terrain,rock,h*0.21)
+					_register_root(rock,1.3)
+				var chip := rock+Vector3(side*2.1,0,-0.85)
+				chip.y=_verge_height(absf(chip.x),-chip.z,variant,side)-0.18
+				_boulder(terrain,chip,h*0.10)
 			if not cliff or d%12==0:
 				_grass(terrain,a,x,variant)
 			if not cliff and d%12==0:
@@ -631,6 +641,13 @@ func _verge_height(x: float, d: float, variant: int, side: int) -> float:
 		var cliff := (variant==2 and side<0) or (variant==5 and side>0)
 		var rise := (9.0+3.2*sin(d*0.072+x*0.22)+1.4*cos(d*0.14-x*0.16)) if cliff else -(4.4+1.6*sin(d*0.09+x*0.08))
 		relief=rise*smoothstep(8.0,19.5 if cliff else 28.0,x)
+	# Continuous layered road cuts, faded to identical sector joins.
+	if route==Profile.ALPINE and ((variant in [0,6] and side<0) or (variant==2 and side<0) or (variant==5 and side>0)):
+		var offset := 0.65*sin(d*0.27+variant)+0.40*sin(d*0.91+side)
+		var ledge := smoothstep(10.2+offset,13.7+offset,x)*2.4 + smoothstep(14.6+offset,17.1+offset,x)*1.2
+		var strata := 0.37*sin(d*0.65+x*0.83)+0.23*sin(d*1.39-x*1.71)
+		var root := smoothstep(9.7,12.2,x)*(1.0-smoothstep(23.0,34.0,x))
+		relief += (ledge+strata*root)*(1.0-smoothstep(22.0,40.0,x))
 	return base+scenic_fade*relief
 
 func _grass(terrain: RefCounted, a: Vector3, x: Vector3, variant: int) -> void:

@@ -32,19 +32,22 @@ void fragment(){
 	// Corrosion grows around lower seams and wheel lips, not random camouflage.
 	float axle_gap=min(abs(p.z-1.39),abs(p.z+1.39));
 	float arch_radius=length(vec2(axle_gap,p.y-0.348));
-	float arch_edge=(1.0-smoothstep(0.012,0.070,abs(arch_radius-0.425)))*smoothstep(0.78,0.92,abs(p.x));
-	float sill=1.0-smoothstep(0.23,0.55,p.y);
-	float location=clamp(sill*0.48+arch_edge*0.93,0.0,1.0);
+	float arch_edge=(1.0-smoothstep(0.009,0.050,abs(arch_radius-0.415)))*smoothstep(0.78,0.92,abs(p.x));
+	float tide_height=0.37+(noise(uv*6.3)-0.5)*0.19+(noise(uv*19.0)-0.5)*0.065;
+	float sill=1.0-smoothstep(tide_height-0.065,tide_height+0.046,p.y);
+	float location=clamp(sill*0.81+arch_edge*0.65,0.0,1.0);
 	// Real photographic corrosion aligned to the panel; procedural mask controls
 	// where moisture accumulates rather than drawing blotchy artificial blobs.
-	vec2 coat_uv=vec2(p.z*0.78+p.x*0.28,p.y*0.79);
+	vec2 coat_uv=vec2(p.z*1.42+p.x*0.51,p.y*1.38);
 	vec4 surface=texture(corrosion,coat_uv);
-	float spots=clamp(surface.a*0.90+0.10*noise(uv*20.0),0.0,1.0);
-	float oxide=smoothstep(0.24,0.72,spots)*(0.035+0.90*location);
+	float spots=clamp(surface.a*0.74+0.15*noise(uv*26.0)+0.11*noise(uv*62.0),0.0,1.0);
+	// Flaked enamel forms an irregular hard edge, broken into islands.
+	float broken=spots+location*0.21+0.11*(noise(uv*39.0)-0.5);
+	float oxide=smoothstep(0.54,0.69,broken)*(0.02+0.96*location);
 	float pinholes=smoothstep(0.76,0.89,noise(uv*71.0))*smoothstep(0.52,0.69,v);
 	oxide=max(oxide,pinholes*0.13*(0.26+0.74*location));
-	vec3 iron=mix(vec3(0.15,0.078,0.032),vec3(0.049,0.021,0.009),smoothstep(0.40,0.96,spots));
-	float rim=smoothstep(0.18,0.48,spots)*location*(1.0-oxide)*(1.0-step(0.5,finish_level));
+	vec3 iron=mix(vec3(0.23,0.080,0.024),vec3(0.055,0.023,0.010),smoothstep(0.40,0.96,spots));
+	float rim=smoothstep(0.49,0.56,broken)*(1.0-smoothstep(0.60,0.72,broken))*location*(1.0-step(0.5,finish_level));
 	float scratch = smoothstep(0.13,0.35,damage)*smoothstep(0.42,0.62,noise(vec2(p.x*12.0,p.z*110.0+p.y*41.0)));
 	oxide *= 1.0-step(0.5,finish_level);
 	float polished = step(1.5,finish_level);
@@ -57,18 +60,18 @@ void fragment(){
 	ALBEDO=mix(ALBEDO,vec3(0.073,0.051,0.036),road_dirt);
 	ALBEDO *= (1.0-0.38*rim)*(0.88+0.12*smoothstep(0.14,0.73,p.y));
 	float micro = noise(uv*87.0);
-	ROUGHNESS=clamp(mix(0.42-clean*0.09-polished*0.16+0.08*(micro-0.5),clamp(surface.b,0.64,0.98),oxide)+road_dirt*0.3+scratch*0.23,0.16,0.98);
+	ROUGHNESS=clamp(mix(0.42-clean*0.09-polished*0.16+0.08*(micro-0.5),clamp(surface.b+0.15,0.79,0.99),oxide)+road_dirt*0.3+scratch*0.23,0.16,0.98);
 	AO=1.0-0.23*oxide*chip-0.15*road_dirt;
-	SPECULAR=mix(0.51,0.22,oxide);
+	SPECULAR=mix(0.51,0.16,oxide);
 	// Normal perturbation for pitted rust and fine orange-peel paint.
 	vec3 tangent=normalize(dFdx(VERTEX)+vec3(0.00001));
 	vec3 bitangent=normalize(cross(NORMAL,tangent)+vec3(0.00001));
 	float relief=(micro-0.5)*(0.028+0.04*oxide);
 	vec2 real_bump=surface.rg*2.0-1.0;
-	NORMAL=normalize(NORMAL+(tangent*real_bump.x+bitangent*real_bump.y)*oxide*0.4);
+	NORMAL=normalize(NORMAL+(tangent*real_bump.x+bitangent*real_bump.y)*oxide*0.52);
 	NORMAL=normalize(NORMAL+tangent*relief*0.3+bitangent*(grain-0.5)*(0.008+0.04*oxide));
 	METALLIC=mix(0.12+polished*0.11,0.028,oxide);
-	CLEARCOAT=(0.37+clean*0.23+polished*0.35)*(1.0-oxide)*(1.0-road_dirt);
+	CLEARCOAT=(0.32+clean*0.26+polished*0.38)*pow(1.0-oxide,2.0)*(1.0-road_dirt);
 	CLEARCOAT_ROUGHNESS=mix(0.29,0.105,polished);
 	vec3 dir=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,normalize(NORMAL));
 	float fres=pow(1.0-clamp(abs(dot(NORMAL,VIEW)),0.0,1.0),4.0);

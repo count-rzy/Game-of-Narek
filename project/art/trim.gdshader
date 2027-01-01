@@ -61,13 +61,15 @@ void fragment() {
 		ROUGHNESS=0.27;
 		if(sculpted_lenses) {
 			// Prismatic lens colours are material roles, not absolute x positions.
-			float ribs=0.66+0.34*pow(0.5+0.5*cos(local.y*190.0+local.x*8.0),6.0);
-			float cells=0.72+0.28*cos(local.x*132.0);
+			float ribs=0.72+0.28*pow(0.5+0.5*cos(local.y*190.0+local.x*8.0),6.0);
+			float cells=0.86+0.14*cos(local.x*132.0);
 			ALBEDO=COLOR.rgb*ribs*cells*(1.0-0.89*bent);
 			bool amber=COLOR.a<0.72;
 			bool clear=COLOR.a>=0.72 && COLOR.a<0.92;
 			vec3 tint=amber?vec3(0.75,0.27,0.017):(clear?vec3(0.43,0.47,0.42):vec3(0.95,0.016,0.006));
-			EMISSION=tint*(amber?0.047:(clear?0.0:0.045+0.06*ribs+braking*(0.9+1.5*ribs)))*(1.0-bent);
+			// Discernible running lamps even in deep shadow; braking is brighter.
+			float optical_glint=pow(0.5+0.5*cos(local.x*46.0+local.y*16.0),8.0);
+			EMISSION=tint*(amber?0.075+0.055*optical_glint:(clear?0.045+0.075*optical_glint:0.19+0.09*ribs+braking*(0.85+1.45*ribs)))*(1.0-bent);
 			if(!amber && !clear && lens_type!=0) EMISSION+=tint*(lens_type==1?0.32:0.64)*(1.0-bent);
 			ROUGHNESS=0.21+0.11*(1.0-ribs)+0.24*bent;
 			SPECULAR=0.53;

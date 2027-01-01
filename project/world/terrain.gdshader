@@ -52,11 +52,22 @@ void fragment() {
 		ALBEDO = mix(shale,vec3(0.53,0.66,0.82),frost)*mix(0.60,1.0,smoothstep(0.0,2.4,local_pos.y));
 		NORMAL = normalize(mat3(VIEW_MATRIX)*(n+bump*mix(0.91,0.21,frost)));
 	} else if (material<0.2) {
-		vec2 uv = vec2(local_pos.z+local_pos.x*0.45,-local_pos.y+local_pos.z*0.11)*0.23;
-		vec3 rock = mix(texture(cliff,uv).rgb,texture(cliff,local_pos.xy*0.27).rgb,0.42);
-		vec2 bump = texture(stone_normal,uv).xy*2.0-1.0;
-		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(0.0,bump.y,bump.x)*0.63);
-		ALBEDO = rock*vec3(1.12,1.02,0.96)*(0.46+0.76*smoothstep(0.0,4.0,local_pos.y));
+		vec3 n=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+		vec3 w=pow(abs(n),vec3(4.0));
+		w/=max(0.001,w.x+w.y+w.z);
+		vec3 p=local_pos*vec3(0.46,0.58,0.46);
+		vec3 rock=texture(cliff,p.zy).rgb*w.x+texture(cliff,p.xz).rgb*w.y+texture(cliff,p.xy).rgb*w.z;
+		vec2 yz=texture(stone_normal,p.zy).xy*2.0-1.0;
+		vec2 xy=texture(stone_normal,p.xy).xy*2.0-1.0;
+		vec2 xz=texture(stone_normal,p.xz).xy*2.0-1.0;
+		vec3 bump=vec3(0.0,yz.y,yz.x)*w.x+vec3(xz.x,0.0,xz.y)*w.y+vec3(xy.x,xy.y,0.0)*w.z;
+		NORMAL=normalize(mat3(VIEW_MATRIX)*(n+bump*0.68));
+		float strata=sin(local_pos.y*3.3+local_pos.z*0.31+local_pos.x*0.4);
+		float damp=texture(noise_map,local_pos.xz*0.075+vec2(0.51,0.23)).r;
+		float crevice=smoothstep(-0.94,-0.55,strata);
+		float moss=smoothstep(0.26,0.67,n.y+(damp-0.5)*0.6)*(1.0-smoothstep(0.8,3.8,local_pos.y));
+		vec3 stone=rock*vec3(0.96,1.04,1.09)*(0.82+0.31*crevice)*(0.66+0.42*smoothstep(-0.2,2.4,local_pos.y));
+		ALBEDO=mix(stone,stone*vec3(0.67,0.90,0.45),moss*0.59);
 	} else if (winter && material<0.7) {
 		float detail = texture(soil,local_pos.xz*0.25).g;
 		float drift = texture(soil,local_pos.xz*vec2(0.12,0.04)).r;

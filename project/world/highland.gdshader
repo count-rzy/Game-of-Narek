@@ -18,8 +18,9 @@ void fragment(){
 	float macro=texture(noise_map,land.xz*0.008).r;
 	float variation=texture(noise_map,land.xz*0.027).r;
 	vec3 moss=texture(soil,land.xz*0.095).rgb*vec3(0.76,0.95,0.64);
-	float cliff=smoothstep(0.24,0.69,1.0-abs(n.y)+(macro-0.5)*0.38+smoothstep(46.0,110.0,land.y)*0.18);
-	ALBEDO=mix(vec3(0.048,0.062,0.034)+moss*0.65,vec3(0.09,0.078,0.066)+stone*0.75,cliff)*(0.74+variation*0.45);
+	float bands=sin(land.y*0.78+land.z*0.088+land.x*0.055+macro*4.0);
+	float cliff=smoothstep(0.17,0.59,1.0-abs(n.y)+(macro-0.5)*0.38+smoothstep(46.0,110.0,land.y)*0.18);
+	ALBEDO=mix(vec3(0.048,0.062,0.034)+moss*0.65,vec3(0.064,0.069,0.075)+stone*0.88,cliff)*(0.65+variation*0.56)*(1.0-cliff*0.13*(1.0-smoothstep(-0.89,-0.3,bands)));
 	ROUGHNESS=0.94;
 	SPECULAR=0.17;
 }

@@ -20,7 +20,7 @@ void fragment() {
 	if(premium) {
 		// Thin tinted automotive glass. Reflection increases at grazing angles,
 		// while the real seats, dash and parcel shelf remain visible through it.
-		ALPHA=0.41+0.49*fresnel;
+		ALPHA=0.35+0.52*fresnel;
 		vec3 reflected=photo_reflection(ray,1.3);
 		if(route!=0) reflected=mix(reflected,reflected_landscape(ray,travel,pines),0.45);
 		else {
@@ -33,7 +33,15 @@ void fragment() {
 			float second=1.0-smoothstep(0.05,0.26,abs(ray.y-0.68));
 			reflected=vec3(0.035,0.052,0.066)+vec3(0.48,0.66,0.78)*strip+vec3(0.23,0.24,0.21)*second;
 		}
-		ALBEDO=vec3(0.012,0.020,0.025)+reflected*(0.12+0.38*fresnel);
+		// Bright sky at a low chase angle: distinguish curved rear glass.
+		float rear=smoothstep(0.72,1.22,panel.z)*(1.0-smoothstep(0.62,0.73,abs(panel.x)));
+		vec3 daylight=route==2?vec3(0.48,0.29,0.17):(route==1?vec3(0.44,0.58,0.72):vec3(0.32,0.45,0.53));
+		float sweep=smoothstep(0.05,0.52,ray.y+0.25)*(0.5+0.5*smoothstep(0.81,1.29,panel.y));
+		float sky_strip=rear*(1.0-smoothstep(0.045,0.20,abs(ray.y+0.18*ray.x-0.12)));
+		if(indoor) daylight=vec3(0.39,0.52,0.64);
+		reflected=mix(reflected,daylight,0.18+0.21*sweep);
+		ALPHA+=rear*(0.06+0.12*sky_strip);
+		ALBEDO=vec3(0.025,0.041,0.052)+reflected*(0.25+0.52*fresnel)+daylight*sky_strip*0.34;
 	} else if (indoor) {
 		float strip = smoothstep(0.95,1.0,cos(ray.x*14.0+ray.z*5.0+panel.z));
 		ALBEDO = vec3(0.012,0.028,0.044)*(1.0+h)+vec3(0.135,0.181,0.215)*strip;
@@ -55,6 +63,7 @@ void fragment() {
 	}
 	if (panel.z>0.66 && abs(panel.x)<0.67 && roof_height<1.45) {
 		float heater = smoothstep(0.94,1.0,cos(panel.z*56.0))*(1.0-smoothstep(0.004,0.014,abs(dFdx(panel.x))));
-		ALBEDO *= 1.0-0.26*heater;
+		ALBEDO *= 1.0-0.19*heater;
+		if(premium) ALBEDO+=vec3(0.07,0.045,0.025)*heater;
 	}
 }
