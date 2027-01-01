@@ -42,6 +42,31 @@ function wait_for_log() {
 function read_state() {
   adb logcat -d -s godot:V | awk -v name="$1" 'index($0,name) {print $(NF-1), $NF}' | tail -1
 }
+# On slow software Vulkan runners the Android launcher itself can ANR and
+# cover our already-rendered game. Dismiss only a positively identified
+# Quickstep/launcher popup, never an ANR belonging to the game.
+function wait_game_focus() {
+  local focus
+  for attempt in {1..15}; do
+    focus=$(timeout 8 adb shell dumpsys window | grep -m1 'mCurrentFocus=' || true)
+    if [[ "$focus" == *"$pkg"* && "$focus" != *"Not Responding"* && "$focus" != *"Application Error"* ]]; then
+      return 0
+    fi
+    if [[ "$focus" == *"Not Responding"* && ( "$focus" == *"launcher3"* || "$focus" == *"Quickstep"* ) ]]; then
+      echo "Disposing unrelated Android launcher ANR: $focus"
+      adb shell am force-stop com.android.launcher3
+      sleep 2
+      continue
+    fi
+    if [[ "$focus" == *"Not Responding"* || "$focus" == *"Application Error"* ]]; then
+      echo "Unexpected Android ANR/error: $focus" >&2
+      return 1
+    fi
+    sleep 2
+  done
+  echo "Game did not receive input focus: $focus" >&2
+  return 1
+}
 if [[ -n "${PREVIOUS_APK:-}" ]]; then
   adb install "$PREVIOUS_APK"
   activity=$(adb shell cmd package resolve-activity --brief "$pkg" | tail -1 | tr -d '\r')
@@ -62,11 +87,13 @@ adb install -r build/Game-of-Narek.apk
 activity=$(adb shell cmd package resolve-activity --brief "$pkg" | tail -1 | tr -d '\r')
 adb shell am start -W -n "$activity"
 wait_for_log NAREK_RENDERED 150
+wait_game_focus
 if [[ -n "${PREVIOUS_APK:-}" ]]; then
   test "$(read_state NAREK_PROFILE)" = "$legacy"
   echo "UPGRADE_OK $legacy"
 fi
 sleep 3
+wait_game_focus
 adb exec-out screencap -p > build/android-garage.png
 adb shell input tap 521 492
 wait_for_log "NAREK_ROAD_VISIBLE orange" 150
@@ -116,6 +143,7 @@ timeout 150 bash -c 'until [[ $(adb logcat -d -s godot:V | grep -c NAREK_RENDERE
 restored=$(read_state NAREK_PROFILE)
 test "$expected ${saved##* }" = "$restored"
 wait_for_log "NAREK_GARAGE $expected blue"
+wait_game_focus
 sleep 6
 adb exec-out screencap -p > build/android-reopened.png
 # Open the two new roads on the same restored profile. Wait for actual
@@ -155,6 +183,7 @@ adb exec-out screencap -p > build/android-crash-result.png
 wait_for_log NAREK_QA_CRASH_OK 90
 echo "ANDROID_CRASH_OK"
 adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.log
+if adb logcat -d -b events | grep -E "am_anr.*com\.countrzy\.gameofnarek"; then exit 1; fi
 grep -F NAREK_MOVING build/android.log
 grep -F NAREK_STEERING build/android.log
 grep -F NAREK_BRAKING build/android.log

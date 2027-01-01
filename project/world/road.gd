@@ -129,7 +129,7 @@ func _sky() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.63
+	env.ambient_light_energy = 0.47
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 0.99
 	env.fog_enabled = true
@@ -143,12 +143,12 @@ func _sky() -> void:
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color("ffe4c4")
-	sun.light_energy = 1.90
+	sun.light_energy = 1.70
 	sun.light_angular_distance = 0.48
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 94.0
-	sun.rotation_degrees = Vector3(-17,-151,0)
+	sun.rotation_degrees = Vector3(-11,-143,0)
 	if route!=Profile.ALPINE:
 		env.glow_enabled = true
 		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
@@ -166,12 +166,12 @@ func _sky() -> void:
 		env.fog_light_color = Color("b6c5d3")
 		env.fog_light_energy = 0.59
 		env.fog_density = 0.00112
-		env.ambient_light_energy = 0.80
+		env.ambient_light_energy = 0.69
 		env.tonemap_exposure = 0.78
 		sun.light_color = Color("f9e8d5")
 		sun.light_specular = 0.19
 		sun.light_energy = 1.40
-		sun.rotation_degrees = Vector3(-15.4,-155,0)
+		sun.rotation_degrees = Vector3(-11,-155,0)
 	elif route==Profile.JAPAN:
 		env.fog_light_color = Color("d2a68a")
 		env.fog_light_energy = 0.64
@@ -185,7 +185,7 @@ func _sky() -> void:
 		sun.light_color = Color("ffd4a5")
 		sun.light_specular = 0.65
 		sun.light_energy = 2.15
-		sun.rotation_degrees = Vector3(-6.65,174.55,0)
+		sun.rotation_degrees = Vector3(-8.65,174.55,0)
 	add_child(sun)
 	gradient.set_shader_parameter("solar_dir",sun.basis.z.normalized())
 	if route!=Profile.ALPINE and RenderingServer.get_current_rendering_method()!="gl_compatibility":
