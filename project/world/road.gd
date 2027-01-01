@@ -25,6 +25,8 @@ var weather_time := 0.0
 var clouds_texture: ImageTexture
 var lanterns: Array[PackedVector3Array] = []
 var lights: Array[OmniLight3D] = []
+# Accumulated while baking a template; never allocated per driving frame.
+var root_contacts := {}
 
 
 func _init(track := Profile.ALPINE) -> void:
@@ -127,27 +129,28 @@ func _sky() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.47
+	env.ambient_light_energy = 0.59
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.99
+	env.tonemap_exposure = 0.92
 	env.fog_enabled = true
-	env.fog_light_color = Color("b9bfce")
-	env.fog_light_energy = 0.57
+	env.fog_light_color = Color("aebcc7")
+	env.fog_light_energy = 0.48
 	env.fog_sun_scatter = 0.072
-	env.fog_density = 0.0031
+	env.fog_density = 0.00255
 	env.fog_sky_affect = 0.02
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color("ffe4c4")
-	sun.light_energy = 1.70
-	sun.light_angular_distance = 0.48
+	sun.light_energy = 1.36
+	sun.light_angular_distance = 0.72
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 94.0
 	sun.rotation_degrees = Vector3(-11,-143,0)
 	if route!=Profile.ALPINE:
+		sun.light_angular_distance = 0.48
 		env.glow_enabled = true
 		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 		env.glow_hdr_threshold = 1.14
@@ -236,7 +239,9 @@ func _ridges() -> void:
 				var x := side*(69.0+221.0*t)
 				var peaks := 37.0+26.0*sin(z*0.009+side)+14.0*sin(z*0.027+side*1.7)
 				var envelope := sin(t*PI)*0.82+0.18*t
-				var erosion := mountain_noise.get_noise_2d(x,z)*22.0
+				var erosion := mountain_noise.get_noise_2d(x,z)*26.0
+				var gullies := absf(mountain_noise.get_noise_2d(x*1.66+65.0,z*0.58))*14.5
+				erosion -= gullies*0.8
 				var foothill := smoothstep(0.04,0.25,t)
 				var y := -5.0+maxf(0.0,peaks+erosion)*envelope*foothill
 				y += smoothstep(0.25,0.8,t)*45.0
@@ -352,6 +357,7 @@ func _template(variant: int) -> Array:
 	var trees := Batch.new()
 	var distant := Batch.new()
 	var terrain := Batch.new()
+	root_contacts.clear()
 	var w := Vector3.RIGHT*path.width
 	var dry := variant in [2,5]
 	var bridge := Scenic.bridge(route,variant)
@@ -408,16 +414,18 @@ func _template(variant: int) -> Array:
 					deco.cylinder(a+x*5.611+Vector3.UP*y,x,0.028,0.027,0.027,Color("c1c1b7"),6)
 			for y: float in [0.46,0.62]:
 				var off := x*5.74+Vector3.UP*y
-				deco.beam(a+off,b+off,0.105,0.16,STEEL if y>0.5 else Color("676761"))
+				_folded_rail(deco,a+off,b+off,STEEL if y>0.5 else Color("676761"))
 			if d%10==0:
 				deco.box(a+x*5.67+Vector3.UP*0.62,Vector3(0.051,0.125,0.23),Color("ff8b25"))
 			if snow or bridge or d%4!=0:
 				continue
 			var cliff := (variant==2 and side<0) or (variant==5 and side>0)
-			var count := 1 if open or cliff else (2 if dry else 4)
+			var grove := sin(d*0.134+variant*1.8+side*0.73)
+			var count := 1 if open or cliff else (2 if dry else (3 if grove<0.2 else 4))
 			for k in count:
 				var p := a+x*rng.randf_range(27.0 if open or cliff else 9.8,52.0 if open else 37.0)+Vector3.FORWARD*rng.randf_range(0,4)
-				var h := rng.randf_range(4.8,11.0) if open else rng.randf_range(7.8,20.0)
+				var h := rng.randf_range(4.8,11.0) if open else rng.randf_range(5.2,21.0)
+				if k==0 and grove>0.42: h *= 0.61
 				p.y=_verge_height(absf(p.x),-p.z,variant,side)-0.14
 				_pine(trees,distant,p,h,dry and k==0)
 			if (variant in [0,6] and side==-1) or (cliff and d%8==0):
@@ -427,6 +435,8 @@ func _template(variant: int) -> Array:
 				_boulder(terrain,rock,h)
 			if not cliff or d%12==0:
 				_grass(terrain,a,x,variant)
+			if not cliff and d%12==0:
+				_verge_debris(terrain, a, side, variant)
 			if not open and not cliff:
 				_understory(trees,distant,a,x,d,variant)
 	var blossoms: ArrayMesh
@@ -460,6 +470,9 @@ func _template(variant: int) -> Array:
 		_pole(deco,Vector3(0,0,-50))
 	if route!=Profile.JAPAN:
 		_marker(deco)
+	if route==Profile.ALPINE:
+		_bake_root_ao(terrain)
+	root_contacts.clear()
 	var meshes := [road.to_mesh(),deco.to_mesh(),terrain.to_mesh(),trees.to_mesh(),distant.to_mesh()]
 	if blossoms:
 		meshes.append(blossoms)
@@ -467,9 +480,74 @@ func _template(variant: int) -> Array:
 
 
 func _marker(deco: RefCounted) -> void:
-	var sign_pos := Vector3(6.9,1.65,0)
-	deco.box(sign_pos-Vector3(0,1.05,0.065),Vector3(0.081,1.4,0.08),STEEL)
-	deco.box(sign_pos,Vector3(1.75,0.82,0.075),Color("235962"))
+	# Real reflective kilometre marker: rolled edge, mounting bolts and post.
+	var p := Vector3(6.9,1.65,0)
+	deco.box(p-Vector3(0,0.79,0.06),Vector3(0.09,1.42,0.09),STEEL)
+	deco.box(p,Vector3(1.42,0.60,0.067),Color("344853"))
+	deco.box(p+Vector3(0,0,0.042),Vector3(1.35,0.54,0.018),Color("235669"))
+	for sign_y: float in [-0.254,0.254]:
+		deco.box(p+Vector3(0,sign_y,0.054),Vector3(1.34,0.015,0.007),LINE)
+	for sign_x: float in [-0.662,0.662]:
+		deco.box(p+Vector3(sign_x,0,0.054),Vector3(0.016,0.52,0.007),LINE)
+		deco.cylinder(p+Vector3(sign_x*0.88,0.19,0.058),Vector3.BACK,0.008,0.016,0.016,STEEL,6)
+
+
+func _folded_rail(m: RefCounted,a: Vector3,b: Vector3,tint: Color) -> void:
+	# Pressed metal section with small bevels rather than a sharp extruded box.
+	var profile := [Vector2(-0.036,-0.08),Vector2(0.036,-0.08),Vector2(0.055,-0.055),Vector2(0.055,0.055),Vector2(0.036,0.08),Vector2(-0.036,0.08),Vector2(-0.055,0.055),Vector2(-0.055,-0.055)]
+	for j in profile.size():
+		var u: Vector2=profile[j]
+		var v: Vector2=profile[(j+1)%profile.size()]
+		m.face(a+Vector3(u.x,u.y,0),b+Vector3(u.x,u.y,0),b+Vector3(v.x,v.y,0),a+Vector3(v.x,v.y,0),tint)
+
+
+func _register_root(p: Vector3, radius: float) -> void:
+	# Small offline spatial hash: shade the actual ground vertices, no decal,
+	# draw call, AO pass or texture allocation while driving.
+	var low := Vector2i(floori((p.x-radius)/4.0),floori((p.z-radius)/4.0))
+	var high := Vector2i(floori((p.x+radius)/4.0),floori((p.z+radius)/4.0))
+	for x in range(low.x,high.x+1):
+		for z in range(low.y,high.y+1):
+			var key := Vector2i(x,z)
+			if not root_contacts.has(key): root_contacts[key]=[]
+			root_contacts[key].append(Vector3(p.x,p.z,radius))
+
+
+func _bake_root_ao(terrain: RefCounted) -> void:
+	for i in terrain.verts.size():
+		var c: Color=terrain.colours[i]
+		if c.a<0.44 or c.a>0.56: continue
+		var p: Vector3=terrain.verts[i]
+		var key := Vector2i(floori(p.x/4.0),floori(p.z/4.0))
+		if not root_contacts.has(key): continue
+		var occlusion := 0.0
+		for root_pos: Vector3 in root_contacts[key]:
+			var d := Vector2(p.x-root_pos.x,p.z-root_pos.y).length()
+			occlusion=maxf(occlusion,(1.0-smoothstep(0.12,root_pos.z,d))*0.43)
+		var fade := smoothstep(0.0,3.0,minf(-p.z,100.0+p.z))
+		terrain.colours[i]=Color(c.r*(1.0-occlusion*fade),c.g*(1.0-occlusion*fade),c.b*(1.0-occlusion*fade),c.a)
+
+
+func _verge_debris(terrain: RefCounted,a: Vector3,side: int,variant: int) -> void:
+	# Sparse small broken branches / weathered stone clusters outside collision.
+	var local_rng := RandomNumberGenerator.new()
+	local_rng.seed=hash(Vector3i(roundi(-a.z),side,variant))
+	for k in 3:
+		var x := side*local_rng.randf_range(6.45,10.4)
+		var d := -a.z+local_rng.randf_range(0.3,3.7)
+		if d>98.0: continue
+		var at := Vector3(x,_verge_height(absf(x),d,variant,side)-0.025,-d)
+		var r := local_rng.randf_range(0.09,0.25)
+		var h := r*local_rng.randf_range(0.55,1.0)
+		terrain.cylinder(at+Vector3.UP*h*0.25,Vector3.UP,h,r,r*0.68,Color(0.42,0.40,0.37,0.05),5)
+	if local_rng.randf()<0.6:
+		var x := side*local_rng.randf_range(10.0,13.0)
+		var d := -a.z+1.0
+		var p := Vector3(x,_verge_height(absf(x),d,variant,side)+0.045,-d)
+		var q := p+Vector3(side*0.42,0,-local_rng.randf_range(0.45,1.45))
+		q.y=_verge_height(absf(q.x),-q.z,variant,side)+0.06
+		terrain.beam(p,q,0.10,0.095,Color(0.17,0.105,0.055,0.82))
+		terrain.beam(p.lerp(q,0.44),p.lerp(q,0.44)+Vector3(-side*0.26,0.18,-0.23),0.047,0.047,Color(0.24,0.16,0.09,0.82))
 
 
 func _street(m: RefCounted, terrain: RefCounted, a: Vector3, b: Vector3, d: int, variant: int) -> void:
@@ -559,8 +637,9 @@ func _grass(terrain: RefCounted, a: Vector3, x: Vector3, variant: int) -> void:
 	for k in 17:
 		var p := a+x*rng.randf_range(6.25,14.0)+Vector3.FORWARD*rng.randf_range(0,4)
 		p.y=_verge_height(absf(p.x),-p.z,variant,int(x.x))-0.025
-		var h := rng.randf_range(0.07,0.30)
-		var green := Color("4c512c").lerp(Color("9b9a65"),rng.randf())
+		var patch := 0.5+0.5*sin(p.z*0.67+p.x*1.21+variant)
+		var h := rng.randf_range(0.08,0.22)*(0.66+1.75*patch*patch)
+		var green := Color("455b2e").lerp(Color("a3a36d"),rng.randf()*patch)
 		for blade in 4:
 			var foot := p+Vector3.RIGHT*(blade-1.5)*h*0.3
 			var tip := foot+Vector3((blade-1.5)*0.28,rng.randf_range(0.6,1.2),rng.randf_range(-0.4,0.4))*h
@@ -578,6 +657,7 @@ func _boulder(m: RefCounted, p: Vector3, scale_m: float) -> void:
 
 
 func _pine(m: RefCounted, far: RefCounted, p: Vector3, h: float, amber: bool) -> void:
+	if route==Profile.ALPINE: _register_root(p,1.25+h*0.16)
 	var tint := Color(0.67,0.89,0.82) if not amber else Color(1.0,0.61,0.22)
 	var width := h*rng.randf_range(0.185,0.265)
 	var first := rng.randf()<0.5

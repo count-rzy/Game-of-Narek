@@ -7,6 +7,8 @@ uniform sampler2D cliff : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 local_pos;
 varying float material;
 uniform bool winter;
+uniform bool street;
+uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 uniform sampler2D stone_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 void vertex() {
 	local_pos = VERTEX;
@@ -16,6 +18,8 @@ void vertex() {
 }
 void fragment() {
 	vec3 tint = COLOR.rgb;
+	float root_ao=1.0;
+	float drainage=0.5;
 	// Dedicated water ID in the existing terrain batch (not the road shader).
 	// Calm river/irrigation reflections: procedural normal ripples and specular
 	// response, no extra screen texture, full-screen pass or geometry nodes.
@@ -69,15 +73,24 @@ void fragment() {
 		vec3 moss=mulch*vec3(0.67,0.93,0.55);
 		vec3 earth=mulch*vec3(0.83,0.72,0.59);
 		ALBEDO=mix(earth,moss,patches)*(0.71+0.29*tint)*(0.86-0.27*edge);
+		if (!street) {
+			float macro=texture(noise_map,local_pos.xz*0.022+vec2(0.31,0.17)).r;
+			drainage=smoothstep(0.22,0.76,macro);
+			float ref=OUTPUT_IS_SRGB ? 0.43 : pow(0.43,2.2);
+			root_ao=clamp(max(tint.g,tint.r)/ref,0.53,1.0);
+			float meadow=smoothstep(0.32,0.69,macro*0.7+patches*0.3);
+			ALBEDO=mix(earth*0.86,moss*1.09,meadow)*(0.76+0.24*tint)*(0.87-0.25*edge)*(0.60+0.40*root_ao);
+		}
 	} else {
 		ALBEDO = tint*0.77;
 	}
 	float fade=1.0-smoothstep(24.0,70.0,length(VERTEX));
 	vec2 uv=material<0.2 ? vec2(local_pos.z+local_pos.x*0.45,-local_pos.y+local_pos.z*0.11)*0.23 : local_pos.xz*0.25;
 	vec4 pbr=sample_surface(uv,material<0.2 ? 7 : 5);
-	AO=mix(1.0,pbr.a,0.65*fade);
+	AO=mix(1.0,pbr.a,0.65*fade)*root_ao;
 	ROUGHNESS=mix(0.92,clamp(pbr.b,0.65,0.97),0.66*fade);
 	if (!winter && material>=0.2 && material<0.7) {
+		if (!street) ROUGHNESS=mix(0.77,0.98,drainage);
 		NORMAL=surface_normal(NORMAL,VERTEX,uv,pbr.rg*2.0-1.0,0.72*fade);
 	}
 	if (winter && material>=0.2 && material<0.7) {

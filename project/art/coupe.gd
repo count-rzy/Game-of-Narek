@@ -52,14 +52,21 @@ func _ready() -> void:
 	body.smooth_normals(0.63)
 	windows.smooth_normals(0.55)
 	glass.shader = preload("glass.gdshader")
-	glass.set_shader_parameter("pines",preload("terrain/conifers.png"))
+	glass.set_shader_parameter("pines",preload("terrain/pine_impostors.png"))
+	glass.set_shader_parameter("premium",true)
 	rust.shader = preload("rust.gdshader")
-	rust.set_shader_parameter("forest",preload("terrain/conifers.png"))
+	rust.set_shader_parameter("forest",preload("terrain/pine_impostors.png"))
 	rust.set_shader_parameter("corrosion",preload("terrain/car_corrosion.png"))
+	for material in [glass,rust]:
+		material.set_shader_parameter("sky_alpine",preload("terrain/sky_alpine.jpg"))
+		material.set_shader_parameter("sky_winter",preload("terrain/sky_winter.jpg"))
+		material.set_shader_parameter("sky_japan",preload("terrain/sky_japan.jpg"))
 	chrome.shader = preload("trim.gdshader")
+	chrome.set_shader_parameter("premium_trim",true)
 	brake.shader = chrome.shader
 	brake.set_shader_parameter("lamps",true)
 	brake.set_shader_parameter("rectangular_lenses",true)
+	brake.set_shader_parameter("sculpted_lenses",true)
 	body.bake(shell,"Weathered steel",rust)
 	detail.bake(shell,"Chrome and trim",chrome)
 	windows.bake(shell,"Glass",glass)
@@ -82,79 +89,139 @@ func _curve_fascia(m: RefCounted) -> void:
 		# The central plate and emblems remain stationary; sweep begins at the lamps.
 		var blend := smoothstep(1.82,2.24,absf(p.z))
 		var edge := smoothstep(0.24,0.91,absf(p.x))
-		var offset := 0.056*edge*edge*blend
+		var offset := (0.112 if p.z>0 else 0.087)*edge*edge*blend
 		p.z-=signf(p.z)*offset
 		m.verts[i]=p
 		var n: Vector3=m.normals[i]
-		n.x+=signf(p.x)*edge*blend*absf(n.z)*0.15
+		n.x+=signf(p.x)*edge*blend*absf(n.z)*0.24
 		m.normals[i]=n.normalized()
 
 
-func _tail(body: RefCounted, m: RefCounted, lights: RefCounted) -> void:
-	Coach.panel(body,Vector3(0,0.614,2.123),Vector2(1.773,0.594),0.119,0.06,ENAMEL)
-	Coach.panel(m,Vector3(0,0.707,2.174),Vector2(1.744,0.328),0.082,0.016,TRIM)
-	Coach.panel(m,Vector3(0,0.707,2.192),Vector2(1.714,0.299),0.076,0.012,Color("211f20"))
-	for j in range(-4,5):
-		m.box(Vector3(0,0.71+j*0.029,2.21),Vector3(1.62,0.009,0.01),Color("383334"))
-	Coach.panel(m,Vector3(0,0.69,2.214),Vector2(0.586,0.204),0.048,0.013,BLACK)
-	Coach.plate(shell,m,Vector3(0,0.689,2.23),"N A R E K")
-	m.box(Vector3(0,0.798,2.234),Vector3(0.25,0.024,0.063),CHROME)
-	# Tail panel fasteners, folded rear lip and stamped horizontal seams.
-	for side: float in [-1,1]:
-		for x: float in [0.31,0.81]:
-			m.cylinder(Vector3(side*x,0.831,2.219),Vector3.BACK,0.011,0.008,0.008,HUB,8)
-		m.beam(Vector3(side*0.15,0.934,2.06),Vector3(side*0.64,0.952,1.90),0.009,0.009,BLACK)
-		m.box(Vector3(side*0.76,0.566,2.232),Vector3(0.112,0.018,0.013),TRIM)
-	# Folded steel bumper, rubber strip and inset reflectors.
-	Coach.panel(m,Vector3(0,0.451,2.142),Vector2(1.863,0.156),0.068,0.118,CHROME)
-	Coach.panel(m,Vector3(0,0.447,2.26),Vector2(1.84,0.071),0.031,0.021,RUBBER)
-	Coach.panel(m,Vector3(0,0.292,2.095),Vector2(1.66,0.145),0.067,0.079,Color("27262a"))
-	for s: float in [-1,1]:
-		# New recessed three-cell lenses: smoked surround, prism glass and separate amber end.
-		var lamp := Vector3(s*0.571,0.712,2.218)
-		Coach.panel(m,lamp,Vector2(0.508,0.222),0.043,0.025,CHROME)
-		Coach.panel(m,lamp+Vector3.BACK*0.026,Vector2(0.477,0.198),0.034,0.012,BLACK)
-		Coach.panel(lights,lamp+Vector3.BACK*0.040,Vector2(0.441,0.163),0.022,0.011,Color("871512"))
-		Coach.panel(lights,Vector3(s*0.745,0.712,2.270),Vector2(0.089,0.159),0.018,0.005,Color("d97a22"))
-		for j in 13:
-			var x := s*(0.365+j*0.033)
-			lights.beam(Vector3(x,0.650,2.273),Vector3(x,0.774,2.273),0.004,0.003,Color("b63525"))
-		for j in 3:
-			m.box(Vector3(s*(0.47+j*0.12),0.712,2.274),Vector3(0.009,0.16,0.009),Color("392026"))
-		Coach.panel(m,Vector3(0.674*s,0.448,2.286),Vector2(0.148,0.042),0.016,0.009,Color("8e1613"))
-		Coach.panel(m,Vector3(0.377*s,0.46,2.285),Vector2(0.073,0.16),0.02,0.02,RUBBER)
-		m.beam(Vector3(s*0.885,0.455,2.199),Vector3(s*0.929,0.475,1.951),0.091,0.125,CHROME)
-		m.beam(Vector3(s*0.911,0.447,2.21),Vector3(s*0.966,0.47,1.95),0.045,0.061,RUBBER)
-		# Subtle pressed tail lip, above the recessed prismatic-lens fascia.
-		for j in 12:
-			var x0 := s*j/12.0*0.84
-			var x1 := s*(j+1)/12.0*0.84
-			body.beam(Vector3(x0,0.925-0.035*absf(x0),2.15),Vector3(x1,0.925-0.035*absf(x1),2.15),0.035,0.027,ENAMEL)
-		m.box(Vector3(s*0.474,0.24,1.657),Vector3(0.271,0.147,0.58),Color("3f3935"))
-		for i in 2:
-			var p := Vector3(s*(0.543+0.127*i),0.271,2.081)
-			m.cylinder(p,Vector3.BACK,0.35,0.058,0.061,CHROME,24)
-			m.cylinder(p+Vector3.BACK*0.178,Vector3.BACK,0.009,0.051,0.051,Color("070709"),24)
-			Coach.ring(m,p+Vector3.BACK*0.184,Vector3.BACK,0.052,0.061,0.003,EDGE)
-	m.beam(Vector3(-0.817,0.971,1.93),Vector3(-0.834,1.364,2.03),0.006,0.006,BLACK)
+# A curved, closed bumper section follows the sheet metal into the quarters.
+# Its elliptical section has real rolled edges rather than a rectangular bar.
+func _rolled_bar(m: RefCounted,path: PackedVector3Array,half_height: float,half_depth: float,tint: Color) -> void:
+	var start: int=m.verts.size()
+	const SIDES := 16
+	for i in path.size():
+		var axis: Vector3=(path[mini(i+1,path.size()-1)]-path[maxi(i-1,0)]).normalized()
+		var out:=axis.cross(Vector3.UP).normalized()
+		var taper:=0.52+0.48*smoothstep(0.0,2.0,minf(i,path.size()-1-i))
+		for j in SIDES:
+			var a:=TAU*j/SIDES
+			var normal: Vector3=(Vector3.UP*cos(a)/half_height+out*sin(a)/half_depth).normalized()
+			m.verts.append(path[i]+Vector3.UP*cos(a)*half_height*taper+out*sin(a)*half_depth*taper)
+			m.normals.append(normal)
+			m.colours.append(tint)
+			if i==0: continue
+			var k:=posmod(j+1,SIDES)
+			var first:=start+(i-1)*SIDES
+			var next:=start+i*SIDES
+			m.indices.append_array([first+j,next+k,first+k,first+j,next+j,next+k])
+	# Planar end caps close the small rolled section.
+	for i: int in [0,path.size()-1]:
+		var row:=start+i*SIDES
+		for j in SIDES:
+			var k:=posmod(j+1,SIDES)
+			if i==0: m.face(path[i],m.verts[row+j],m.verts[row+k],path[i],tint)
+			else: m.face(path[i],m.verts[row+k],m.verts[row+j],path[i],tint)
 
 
-func _nose(body: RefCounted, m: RefCounted) -> void:
-	Coach.panel(body,Vector3(0,0.544,-2.216),Vector2(1.711,0.483),0.075,-0.069,ENAMEL)
-	Coach.panel(m,Vector3(0,0.616,-2.285),Vector2(1.657,0.26),0.052,-0.019,BLACK)
-	for i in range(-3,4):
-		m.box(Vector3(0,0.615+i*0.027,-2.31),Vector3(0.958,0.011,0.015),HUB)
-	Coach.panel(m,Vector3(0,0.374,-2.24),Vector2(1.783,0.115),0.052,-0.091,CHROME)
-	Coach.panel(m,Vector3(0,0.365,-2.337),Vector2(1.728,0.039),0.017,-0.015,BLACK)
-	Coach.panel(m,Vector3(0,0.249,-2.197),Vector2(1.632,0.102),0.031,-0.082,RUBBER)
+func _bumper(m: RefCounted,rear: bool) -> void:
+	var sign_z:=1.0 if rear else -1.0
+	var y:=0.407 if rear else 0.369
+	var extent:=2.255 if rear else 2.333
+	var path:=PackedVector3Array()
+	for j in 29:
+		var x:=lerpf(-0.88,0.88,j/28.0)
+		var corner:=smoothstep(0.57,0.88,absf(x))
+		var z:=sign_z*(extent-corner*0.174)
+		path.append(Vector3(x,y+corner*0.025,z))
+	_rolled_bar(m,path,0.050,0.052,CHROME)
+	var rubber:=PackedVector3Array()
+	for p in path: rubber.append(p+Vector3.BACK*sign_z*0.043+Vector3.UP*0.003)
+	_rolled_bar(m,rubber,0.019,0.013,RUBBER)
+	# Short discrete black mounting pads instead of projecting blocks.
 	for s: float in [-1,1]:
-		Coach.panel(m,Vector3(s*0.661,0.634,-2.298),Vector2(0.34,0.31),0.126,-0.021,TRIM)
-		Coach.lamps(m,m,Vector3(s*0.661,0.634,-2.326),Vector3.FORWARD,0.127,false)
-		m.box(Vector3(s*0.681,0.443,-2.293),Vector3(0.252,0.056,0.026),Color("f79723"))
-		# Inset vents and bumper fasteners, not stick-on trim.
-		for i in 5:
-			m.box(Vector3(s*(0.17+i*0.046),0.532,-2.308),Vector3(0.016,0.122,0.018),HUB)
-		m.cylinder(Vector3(s*0.72,0.374,-2.35),Vector3.FORWARD,0.012,0.012,0.012,EDGE,8)
+		m.box(Vector3(s*0.48,y-0.018,sign_z*(extent-0.087)),Vector3(0.21,0.092,0.15),BLACK)
+
+
+# Contours are in panel-space xy; bevels add depth to each optical unit.
+func _lens_panel(m: RefCounted,contour: Array,side: float,z: float,scale: float,depth: float,tint: Color,ring_only:=false) -> void:
+	var centre:=Vector2.ZERO
+	for p: Vector2 in contour: centre+=p
+	centre/=float(contour.size())
+	var outer:=PackedVector3Array();var inner:=PackedVector3Array()
+	for p: Vector2 in contour:
+		var pos:=centre+(p-centre)*scale
+		var inset:=centre+(p-centre)*scale*0.89
+		outer.append(Vector3(pos.x*side,pos.y,z));inner.append(Vector3(inset.x*side,inset.y,z+depth))
+	var c:=Vector3(centre.x*side,centre.y,z+depth+0.003)
+	for i in outer.size():
+		var j:=posmod(i+1,outer.size())
+		if side>0:
+			m.face(outer[j],outer[i],inner[i],inner[j],tint)
+			if not ring_only: m.face(inner[j],inner[i],c,c,tint)
+		else:
+			m.face(outer[i],outer[j],inner[j],inner[i],tint)
+			if not ring_only: m.face(inner[i],inner[j],c,c,tint)
+
+
+func _tail(body: RefCounted,m: RefCounted,lights: RefCounted) -> void:
+	# The rounded painted end cap is now part of the body loft. Leave its
+	# tapered quarters visible: no enormous black slab across the entire tail.
+	Coach.panel(m,Vector3(0,0.697,2.231),Vector2(0.507,0.166),0.031,0.009,BLACK)
+	Coach.plate(shell,m,Vector3(0,0.689,2.244),"N A R E K")
+	Coach.panel(m,Vector3(0,0.801,2.246),Vector2(0.26,0.026),0.012,0.008,TRIM)
+	_bumper(m,true)
+	# Recessed swept lozenges: two red bands, a clear reversing lens and an
+	# outer amber turn unit. Curved optic housings follow the actual rear skin.
+	var contour: Array=[Vector2(0.28,0.697),Vector2(0.308,0.778),Vector2(0.392,0.798),Vector2(0.619,0.789),Vector2(0.736,0.744),Vector2(0.759,0.674),Vector2(0.713,0.632),Vector2(0.326,0.646)]
+	for s: float in [-1,1]:
+		_lens_panel(m,contour,s,2.228,1.0,0.018,BLACK)
+		_lens_panel(m,contour,s,2.246,0.96,0.012,CHROME,true)
+		var main_top: Array=[Vector2(0.338,0.724),Vector2(0.356,0.773),Vector2(0.596,0.766),Vector2(0.647,0.738),Vector2(0.629,0.714)]
+		var main_low: Array=[Vector2(0.342,0.674),Vector2(0.348,0.710),Vector2(0.628,0.701),Vector2(0.654,0.673),Vector2(0.613,0.657)]
+		var amber: Array=[Vector2(0.645,0.753),Vector2(0.711,0.730),Vector2(0.730,0.682),Vector2(0.699,0.653),Vector2(0.658,0.664)]
+		var reverse: Array=[Vector2(0.302,0.685),Vector2(0.326,0.724),Vector2(0.342,0.716),Vector2(0.332,0.666),Vector2(0.311,0.668)]
+		_lens_panel(lights,main_top,s,2.253,1.0,0.016,Color(0.53,0.029,0.021,1.0))
+		_lens_panel(lights,main_low,s,2.253,1.0,0.013,Color(0.46,0.024,0.014,1.0))
+		_lens_panel(lights,amber,s,2.252,1.0,0.013,Color(0.75,0.39,0.065,0.64))
+		_lens_panel(lights,reverse,s,2.253,1.0,0.011,Color(0.57,0.60,0.54,0.84))
+		# Optical facets and tiny retainers have real depth, the prism pattern
+		# is expressed in the lamp shader instead of huge painted grid lines.
+		for x in [0.316,0.700]:
+			m.cylinder(Vector3(s*x,0.756 if x<0.5 else 0.673,2.259),Vector3.BACK,0.006,0.0045,0.0045,HUB,8)
+		var marker:=Vector3(s*0.703,0.318,2.206)
+		Coach.panel(m,marker,Vector2(0.124,0.043),0.014,0.009,Color("791b1a"))
+		# The exhaust is a twin stainless outlet with actual bored ends, not four
+		# identical protruding toy tubes. Mufflers are tucked under the floor.
+		m.box(Vector3(s*0.54,0.22,1.74),Vector3(0.245,0.13,0.52),Color("443d36"))
+		var pipe:=Vector3(s*0.58,0.252,2.105)
+		m.cylinder(pipe,Vector3.BACK,0.260,0.049,0.054,Color("8a8880"),28,false)
+		m.cylinder(pipe+Vector3.BACK*0.102,Vector3.BACK,0.009,0.045,0.045,Color("08090b"),28)
+		Coach.ring(m,pipe+Vector3.BACK*0.133,Vector3.BACK,0.044,0.054,0.003,EDGE,28)
+	m.beam(Vector3(-0.823,0.957,1.82),Vector3(-0.838,1.242,1.95),0.004,0.005,BLACK)
+
+
+func _nose(body: RefCounted,m: RefCounted) -> void:
+	# The nose is a low sculpted panel, with separate recessed round lamps and
+	# a smaller grille on the fascia. Painted shoulders roll into the front.
+	Coach.panel(m,Vector3(0,0.619,-2.294),Vector2(0.895,0.211),0.035,-0.014,BLACK)
+	Coach.panel(m,Vector3(0,0.619,-2.309),Vector2(0.864,0.188),0.031,-0.008,Color("24262a"))
+	for j in 6:
+		m.box(Vector3(0,0.554+j*0.025,-2.325),Vector3(0.798,0.007,0.012),HUB)
+	for j in range(-6,7):
+		m.box(Vector3(j*0.058,0.619,-2.326),Vector3(0.005,0.153,0.009),Color("3b3c3c"))
+	for s: float in [-1,1]:
+		m.cylinder(Vector3(s*0.604,0.617,-2.291),Vector3.FORWARD,0.032,0.132,0.126,BLACK,32)
+		Coach.lamps(m,m,Vector3(s*0.604,0.617,-2.302),Vector3.FORWARD,0.116,false)
+		Coach.panel(m,Vector3(s*0.650,0.434,-2.304),Vector2(0.171,0.052),0.016,-0.012,Color("b68742"))
+		for j in 4:
+			m.box(Vector3(s*(0.45+j*0.073),0.285,-2.265),Vector3(0.045,0.059,0.025),BLACK)
+	_bumper(m,false)
+	Coach.panel(m,Vector3(0,0.26,-2.274),Vector2(0.79,0.082),0.023,-0.011,BLACK)
+	for j in 7:
+		m.box(Vector3(-0.31+j*0.103,0.260,-2.288),Vector3(0.008,0.052,0.012),Color("444344"))
 
 
 func _make_wheel(centre: Vector3, s: float) -> void:

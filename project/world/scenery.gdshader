@@ -40,7 +40,8 @@ void fragment() {
 		float rough_min = 0.56;
 		float metal = 0.0;
 		bool rail = !street && abs(abs(local.x)-5.74)<0.16 && local.y>0.31 && local.y<0.78;
-		if (rail) {
+		bool bridge_steel=!street && abs(local.x)>6.1 && local.y>2.0 && COLOR.b>COLOR.r*1.10;
+		if (rail || bridge_steel) {
 			kind = 4; uv=wall*vec2(0.85,2.7); metal=0.72; rough_min=0.36;
 		} else if (local.y < 0.035 && abs(local.x)<(street?3.45:5.25)) {
 			// Paint stays readable rather than becoming gravel.
@@ -49,7 +50,7 @@ void fragment() {
 			kind=1; uv=local.zx*0.65; rough_min=0.55; normal_power=0.83;
 		} else if ((street || winter) && COLOR.a<0.82) {
 			kind=0; uv*=vec2(0.72,0.32); normal_power=0.87; contrast=0.97; rough_min=0.65;
-		} else if ((street || winter) && COLOR.a<0.88) {
+		} else if (((street || winter) && COLOR.a<0.88) || (!street && (local.y<-0.12 || abs(COLOR.a-0.85)<0.018))) {
 			kind=3; uv*=0.86; normal_power=0.94; rough_min=0.72;
 		} else if (street && local.y<0.18 && abs(local.x)<5.76) {
 			kind=3; uv=local.xz*0.9; normal_power=0.85;
@@ -83,6 +84,10 @@ void fragment() {
 		NORMAL=surface_normal(NORMAL,VERTEX,uv,mat.rg*2.0-1.0,normal_power*fade);
 		if (street && local.y>0.12 && abs(local.x)>4.4)
 			ALBEDO*=0.73+0.27*smoothstep(0.16,1.0,local.y);
-		if (rail) ALBEDO*=0.79+0.21*cos((local.y-0.46)*39.27);
+		if (rail || bridge_steel) ALBEDO*=0.82+0.18*stains;
+		if (!street && local.y>0.1 && abs(local.x)>5.3) {
+			ALBEDO*=mix(0.78,1.09,stains)*(1.0-wet_base*0.55);
+			ROUGHNESS=clamp(ROUGHNESS+0.14*(1.0-stains),rough_min,0.97);
+		}
 	}
 }

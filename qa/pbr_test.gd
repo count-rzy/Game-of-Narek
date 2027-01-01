@@ -50,6 +50,27 @@ func run() -> void:
 	var panes := car.shell.get_node("Glass") as MeshInstance3D
 	check(panes.mesh.surface_get_array_len(0)>2000,"genuinely curved glass geometry")
 	check(car.brake.get_shader_parameter("rectangular_lenses")==true,"prismatic rear light variant")
+	check(car.brake.get_shader_parameter("sculpted_lenses")==true,"multi-role optical lenses enabled")
+	check(car.glass.get_shader_parameter("premium")==true,"player glass uses photo reflections")
+	check(car.chrome.get_shader_parameter("premium_trim")==true,"player trim uses material variation")
+	for material in [car.glass,car.rust]:
+		for route_name: String in ["alpine","winter","japan"]:
+			check(material.get_shader_parameter("sky_"+route_name)==load("res://art/terrain/sky_"+route_name+".jpg"),"existing sky photo reused "+route_name)
+	var optical := car.shell.get_node("Rear lights") as MeshInstance3D
+	var red := 0
+	var amber := 0
+	var reverse := 0
+	for c: Color in optical.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+		if c.a<0.72: amber+=1
+		elif c.a<0.92: reverse+=1
+		else: red+=1
+	check(red>0 and amber>0 and reverse>0,"three separate optical roles")
+	var wheel_vertices := 0
+	for wheel in car.wheels:
+		var mesh := wheel.get_child(0) as MeshInstance3D
+		wheel_vertices+=mesh.mesh.surface_get_array_len(0)
+	print("PLAYER_WHEEL_VERTICES ",wheel_vertices)
+	check(wheel_vertices<36000,"detailed four-wheel vertex budget")
 	for v: Vector3 in body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 		check(v.is_finite() and absf(v.x)<1.10 and v.y<1.46 and v.z>-2.4 and v.z<2.4,"finite geometry within original silhouette envelope")
 	var tree:=Batch.new()

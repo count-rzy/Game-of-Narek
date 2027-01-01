@@ -40,6 +40,8 @@ func _init(track := Profile.ALPINE, noise_map: Texture2D = null) -> void:
 	ground.set_shader_parameter("noise_map",noise_map)
 	vegetation.set_shader_parameter("winter",route==Profile.WINTER)
 	forest_floor.set_shader_parameter("winter",route==Profile.WINTER)
+	forest_floor.set_shader_parameter("street",route==Profile.JAPAN)
+	forest_floor.set_shader_parameter("noise_map",noise_map)
 	for material in [paint, ground, forest_floor]:
 		material.set_shader_parameter("surface_color",preload("../art/terrain/surface_color.jpg"))
 		material.set_shader_parameter("surface_pbr",preload("../art/terrain/surface_pbr.png"))
@@ -130,6 +132,6 @@ func assign(i: int, meshes: Array, scenic_variant := 0) -> void:
 		bounds.position += Vector3(x_range.x,y_range.x,0)
 		bounds.size += Vector3(x_range.y-x_range.x,y_range.y-y_range.x,0)
 		surfaces[n].custom_aabb = bounds
-	sign_label.text = "%.1f" % (i*0.1) if i>0 else "N"
-	sign_label.font_size = clampi(310 / sign_label.text.length(),24,56)
-	sign_label.position = Vector3(6.9+bend.x,1.65+rise.x,0.054)
+	sign_label.text = ("%.1f км" % (maxi(i,0)*0.1)).replace(".",",")
+	sign_label.font_size = clampi(230 / sign_label.text.length(),20,36)
+	sign_label.position = Vector3(6.9+bend.x,1.65+rise.x,0.067)

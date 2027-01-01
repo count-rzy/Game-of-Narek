@@ -4,6 +4,8 @@ render_mode cull_disabled;
 uniform int route = 0;
 uniform bool lamps = false;
 uniform bool rectangular_lenses = false;
+uniform bool sculpted_lenses = false;
+uniform bool premium_trim = false;
 uniform int lens_type = 0;
 uniform float braking = 0.0;
 varying float damage;
@@ -34,6 +36,14 @@ void fragment() {
 	float rubber=1.0-smoothstep(0.012,0.045,max(COLOR.r,max(COLOR.g,COLOR.b)));
 	METALLIC*=1.0-rubber;
 	ROUGHNESS=mix(ROUGHNESS,0.86,rubber);
+	if(premium_trim && !lamps) {
+		float metal=smoothstep(0.10,0.47,max(COLOR.r,max(COLOR.g,COLOR.b)));
+		float patina=0.5+0.5*sin(local.x*35.0+local.z*57.0+local.y*110.0);
+		METALLIC=metal*0.88*(1.0-bent*0.65);
+		ROUGHNESS=mix(0.79,0.23+0.18*patina,metal)+0.21*bent;
+		vec3 horizon=route==2?vec3(0.61,0.32,0.16):(route==1?vec3(0.37,0.48,0.60):vec3(0.36,0.43,0.38));
+		EMISSION=horizon*metal*(0.07+0.12*rim)*(1.0-bent);
+	}
 	if(lamps) {
 		ALBEDO *= 1.0-0.95*bent;
 		float ring = abs(length(vec2(abs(abs(local.x)-0.567)-0.135,local.y-0.712))-0.081);
@@ -49,6 +59,19 @@ void fragment() {
 		}
 		METALLIC=0.0;
 		ROUGHNESS=0.27;
+		if(sculpted_lenses) {
+			// Prismatic lens colours are material roles, not absolute x positions.
+			float ribs=0.66+0.34*pow(0.5+0.5*cos(local.y*190.0+local.x*8.0),6.0);
+			float cells=0.72+0.28*cos(local.x*132.0);
+			ALBEDO=COLOR.rgb*ribs*cells*(1.0-0.89*bent);
+			bool amber=COLOR.a<0.72;
+			bool clear=COLOR.a>=0.72 && COLOR.a<0.92;
+			vec3 tint=amber?vec3(0.75,0.27,0.017):(clear?vec3(0.43,0.47,0.42):vec3(0.95,0.016,0.006));
+			EMISSION=tint*(amber?0.047:(clear?0.0:0.045+0.06*ribs+braking*(0.9+1.5*ribs)))*(1.0-bent);
+			if(!amber && !clear && lens_type!=0) EMISSION+=tint*(lens_type==1?0.32:0.64)*(1.0-bent);
+			ROUGHNESS=0.21+0.11*(1.0-ribs)+0.24*bent;
+			SPECULAR=0.53;
+		}
 	}
 	if(!lamps && lens_type!=0 && local.z < -2.318 && local.y > 0.523 && abs(local.x)>0.462){
 		EMISSION += lens_type==1 ? vec3(2.6,1.1,0.06) : vec3(1.72,2.37,3.25);

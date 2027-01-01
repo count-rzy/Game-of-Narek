@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded, depth_prepass_alpha;
 #include "reflect.gdshaderinc"
+#include "photo_reflect.gdshaderinc"
+uniform bool premium=false;
 uniform sampler2D pines : source_color, filter_linear_mipmap, repeat_enable;
 uniform float travel;
 uniform bool indoor = false;
@@ -15,7 +17,24 @@ void fragment() {
 	float edge = abs(panel.x);
 	float fresnel=pow(1.0-clamp(abs(dot(NORMAL,VIEW)),0.0,1.0),4.0);
 	ALPHA=0.54+0.36*fresnel;
-	if (indoor) {
+	if(premium) {
+		// Thin tinted automotive glass. Reflection increases at grazing angles,
+		// while the real seats, dash and parcel shelf remain visible through it.
+		ALPHA=0.41+0.49*fresnel;
+		vec3 reflected=photo_reflection(ray,1.3);
+		if(route!=0) reflected=mix(reflected,reflected_landscape(ray,travel,pines),0.45);
+		else {
+			vec2 uv=vec2(ray.x*1.42+ray.z*0.48+travel,clamp(1.02-ray.y,0.003,0.997));
+			float trees=texture(pines,uv,1.1).a*smoothstep(0.0,0.54,abs(ray.x));
+			reflected=mix(reflected,vec3(0.031,0.049,0.039),trees*0.82);
+		}
+		if(indoor) {
+			float strip=1.0-smoothstep(0.035,0.16,abs(ray.y-0.30+0.13*ray.x));
+			float second=1.0-smoothstep(0.05,0.26,abs(ray.y-0.68));
+			reflected=vec3(0.035,0.052,0.066)+vec3(0.48,0.66,0.78)*strip+vec3(0.23,0.24,0.21)*second;
+		}
+		ALBEDO=vec3(0.012,0.020,0.025)+reflected*(0.12+0.38*fresnel);
+	} else if (indoor) {
 		float strip = smoothstep(0.95,1.0,cos(ray.x*14.0+ray.z*5.0+panel.z));
 		ALBEDO = vec3(0.012,0.028,0.044)*(1.0+h)+vec3(0.135,0.181,0.215)*strip;
 	} else if (route!=0) {

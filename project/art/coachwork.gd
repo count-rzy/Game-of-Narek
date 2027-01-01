@@ -36,7 +36,80 @@ static func ring(m: RefCounted, p: Vector3, axis: Vector3, inner: float, outer: 
 		v = next
 
 
+# Revolved tyre with a rounded carcass and actual circumferential tread
+# channels. Shared by stock and upgraded player wheels, original radius.
+static func _revolve(m: RefCounted,axis: Vector3,sections: Array,tint: Color,steps: int) -> void:
+	# One vertex per ring coordinate, not four duplicate vertices per quad.
+	# Cross-section tangent determines the geometric normal of both sidewalls,
+	# tread grooves and rolled steel, including the opposite wheel orientation.
+	var start: int=m.verts.size()
+	for k in sections.size():
+		var section: Vector2=sections[k]
+		var lo: Vector2=sections[maxi(0,k-1)]
+		var hi: Vector2=sections[mini(k+1,sections.size()-1)]
+		var t: Vector2=(hi-lo).normalized()
+		for i in steps:
+			var radial:=Vector3.UP.rotated(axis,TAU*i/steps)
+			m.verts.append(axis*section.x+radial*section.y)
+			m.normals.append((radial*t.x-axis*t.y).normalized())
+			m.colours.append(tint)
+			if k>0:
+				var j:=posmod(i+1,steps)
+				var a:=start+(k-1)*steps+i
+				var b:=start+(k-1)*steps+j
+				var c:=start+k*steps+j
+				var d:=start+k*steps+i
+				m.indices.append_array([a,c,b,a,d,c])
+
+static func _detailed_wheel(m: RefCounted,side: float,stock: bool) -> void:
+	var axis:=Vector3.RIGHT*side
+	var rubber:=Color("202124",0.50)
+	# Cross-section follows the bead, bulging sidewall, rounded shoulder and
+	# tread. Thin channels are actual recessed radial sections, not raised bars.
+	var section: Array=[Vector2(-0.130,0.226),Vector2(-0.136,0.275),Vector2(-0.139,0.302),
+		Vector2(-0.130,0.323),Vector2(-0.112,0.337),Vector2(-0.090,0.344),
+		Vector2(-0.068,0.347),Vector2(-0.056,0.347),Vector2(-0.051,0.343),Vector2(-0.043,0.343),
+		Vector2(-0.039,0.347),Vector2(-0.006,0.347),Vector2(0.0,0.342),Vector2(0.006,0.347),
+		Vector2(0.039,0.347),Vector2(0.043,0.343),Vector2(0.051,0.343),Vector2(0.056,0.347),
+		Vector2(0.068,0.347),Vector2(0.090,0.344),Vector2(0.112,0.337),Vector2(0.130,0.323),
+		Vector2(0.139,0.302),Vector2(0.136,0.275),Vector2(0.130,0.226)]
+	_revolve(m,axis,section,rubber,64)
+	# The brake rotor is behind the spokes and its outer rim is visible.
+	m.cylinder(axis*0.064,axis,0.025,0.194,0.194,Color("484640"),48)
+	m.cylinder(axis*0.079,axis,0.007,0.185,0.185,Color("797670"),48)
+	for j in 18:
+		var v:=Vector3.UP.rotated(axis,TAU*j/18.0)
+		m.cylinder(axis*0.085+v*0.155,axis,0.003,0.007,0.007,SEAM,8)
+	if not stock: return
+	# Stamped steel dish, bright lip and genuine open windows between eight
+	# pressed spokes: dark rotor is behind them, not painted onto a solid disc.
+	var rim:=axis*0.145
+	_revolve(m,axis,[Vector2(0.094,0.222),Vector2(0.122,0.227),Vector2(0.146,0.226),Vector2(0.151,0.216),Vector2(0.141,0.203),Vector2(0.122,0.191),Vector2(0.102,0.184)],Color("b0aca1"),64)
+	for j in 8:
+		var a:=TAU*j/8.0
+		var inner:=0.084
+		var outer:=0.192
+		var ray:=Vector3.UP.rotated(axis,a)
+		var v0:=ray.rotated(axis,-0.19);var v1:=ray.rotated(axis,0.19)
+		var w0:=ray.rotated(axis,-0.12);var w1:=ray.rotated(axis,0.12)
+		var p0:=axis*0.125+v0*inner;var p1:=axis*0.125+v1*inner
+		var p2:=axis*0.106+w1*outer;var p3:=axis*0.106+w0*outer
+		m.face(p0,p1,p2,p3,Color("8f8b83"))
+		m.face(p1,p1-axis*0.021,p2-axis*0.020,p2,Color("595957"))
+		m.face(p3,p3-axis*0.020,p0-axis*0.021,p0,Color("595957"))
+		m.beam(p0+axis*0.005,p3+axis*0.005,0.006,0.007,Color("b4b0a7"))
+	m.cylinder(axis*0.139,axis,0.025,0.091,0.078,CHROME,40)
+	m.cylinder(axis*0.156,axis,0.009,0.039,0.037,Color("565653"),32)
+	for i in 5:
+		var v:=Vector3.UP.rotated(axis,TAU*i/5.0)
+		m.cylinder(axis*0.158+v*0.058,axis,0.017,0.011,0.011,EDGE,6)
+	m.cylinder(rim+Vector3.UP*0.208,axis,0.030,0.005,0.006,RUBBER,10)
+
+
 static func wheel(m: RefCounted, side: float, detailed: bool, stock := true) -> void:
+	if detailed:
+		_detailed_wheel(m,side,stock)
+		return
 	var axis := Vector3.RIGHT*side
 	var steps := 64 if detailed else 20
 	var radius := 0.347

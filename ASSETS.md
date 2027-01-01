@@ -72,3 +72,14 @@ Normal Y, Roughness, AO. Мипы, защитные поля и затухани
 ## HUD preview
 
 Цифры приборной панели: Barlow Condensed Bold, Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow), SIL Open Font License 1.1. Немодифицированный файл и полный текст лицензии находятся в `project/ui/fonts/`. Русские подписи используют штатный шрифт Godot. Все контуры, тахометр, педали и иконки рисуются векторно кодом игры.
+
+## Refinement of original coupe
+The indexed body sections, wheel arches, stamped wheel centres, rolled
+bumpers, optical segments, curved glass and seats are original procedural
+geometry in the existing `art/fastback.gd`, `art/coupe.gd` and
+`art/coachwork.gd` builders. No third-party vehicle model was copied or
+included. The corrosion map and three licensed sky photographs documented
+above are reused for player materials; no new texture downloads are
+needed. The contact-shadow mesh is a lightweight underbody/tire
+approximation, not screen-space ambient occlusion. A/B renders are
+reproducible using `qa/quality_capture.gd` with a graphical renderer.
