@@ -32,7 +32,7 @@ void fragment(){
 	// Corrosion grows around lower seams and wheel lips, not random camouflage.
 	float axle_gap=min(abs(p.z-1.39),abs(p.z+1.39));
 	float arch_radius=length(vec2(axle_gap,p.y-0.348));
-	float arch_edge=(1.0-smoothstep(0.009,0.050,abs(arch_radius-0.415)))*smoothstep(0.78,0.92,abs(p.x));
+	float arch_edge=(1.0-smoothstep(0.009,0.050,abs(arch_radius-0.446)))*smoothstep(0.78,0.92,abs(p.x));
 	float tide_height=0.37+(noise(uv*6.3)-0.5)*0.19+(noise(uv*19.0)-0.5)*0.065;
 	float sill=1.0-smoothstep(tide_height-0.065,tide_height+0.046,p.y);
 	float location=clamp(sill*0.81+arch_edge*0.65,0.0,1.0);
@@ -71,11 +71,13 @@ void fragment(){
 	NORMAL=normalize(NORMAL+(tangent*real_bump.x+bitangent*real_bump.y)*oxide*0.52);
 	NORMAL=normalize(NORMAL+tangent*relief*0.3+bitangent*(grain-0.5)*(0.008+0.04*oxide));
 	METALLIC=mix(0.12+polished*0.11,0.028,oxide);
-	CLEARCOAT=(0.32+clean*0.26+polished*0.38)*pow(1.0-oxide,2.0)*(1.0-road_dirt);
-	CLEARCOAT_ROUGHNESS=mix(0.29,0.105,polished);
+	// Restored enamel has a restrained optical clear coat. Unrestored paint
+	// and exposed oxide stay satin/matte.
+	CLEARCOAT=(0.02+clean*0.38+polished*0.18)*pow(1.0-oxide,2.0)*(1.0-road_dirt);
+	CLEARCOAT_ROUGHNESS=0.42-clean*0.21-polished*0.065;
 	vec3 dir=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,normalize(NORMAL));
 	float fres=pow(1.0-clamp(abs(dot(NORMAL,VIEW)),0.0,1.0),4.0);
-	float coat=(1.0-oxide)*(1.0-scratch)*(0.14+0.28*polished)*(1.0-road_dirt);
+	float coat=(1.0-oxide)*(1.0-scratch)*(0.07+0.12*clean+0.14*polished)*(1.0-road_dirt);
 	if(indoor) {
 		// Two broad softbox reflections are aligned across the actual curved
 		// panels, not painted metallic stripes. Direct garage lights remain PBR.

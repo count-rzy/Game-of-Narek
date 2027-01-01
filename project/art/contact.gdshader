@@ -11,10 +11,10 @@ void fragment() {
 	float hull=1.0-smoothstep(0.53,1.0,length(vec2(p.x/1.07,p.y/2.38)));
 	float keel=imprint(p,vec2(0.0,0.04),vec2(0.69,2.00));
 	float wheel=0.0;
-	wheel=max(wheel,imprint(p,vec2(0.861,1.39),vec2(0.22,0.29)));
-	wheel=max(wheel,imprint(p,vec2(-0.861,1.39),vec2(0.22,0.29)));
-	wheel=max(wheel,imprint(p,vec2(0.861,-1.39),vec2(0.22,0.29)));
-	wheel=max(wheel,imprint(p,vec2(-0.861,-1.39),vec2(0.22,0.29)));
+	wheel=max(wheel,imprint(p,vec2(0.746,1.39),vec2(0.19,0.29)));
+	wheel=max(wheel,imprint(p,vec2(-0.746,1.39),vec2(0.19,0.29)));
+	wheel=max(wheel,imprint(p,vec2(0.711,-1.39),vec2(0.19,0.29)));
+	wheel=max(wheel,imprint(p,vec2(-0.711,-1.39),vec2(0.19,0.29)));
 	ALBEDO=vec3(0.010,0.012,0.012);
 	ALPHA=clamp(0.45*hull+0.31*keel+0.49*wheel,0.0,0.90);
 }

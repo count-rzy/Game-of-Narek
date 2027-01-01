@@ -13,6 +13,9 @@ const ENAMEL := Color("ba582c")
 const TRIM := Color("bdb7a5")
 const BLACK := Color("222124")
 const GLASS := Color("273c49")
+const VISUAL_FRONT_OFFSET := 0.150
+const VISUAL_REAR_OFFSET := 0.115
+const VISUAL_WHEEL_WIDTH := 0.76
 var shell := Node3D.new()
 var wheels: Array[Node3D] = []
 var brake := ShaderMaterial.new()
@@ -233,6 +236,11 @@ func _make_wheel(centre: Vector3, s: float) -> void:
 	Coach.wheel(mesh,s,true)
 	mesh.smooth_normals(0.88)
 	var rim := mesh.bake(wheel,"Wheel",wheel_finish)
+	# The simulated axle/pivot remains at the original hardpoint. Only its
+	# graphic tyre/rim is narrower and inset; swapping rims retains this node,
+	# and the tyre's longitudinal and vertical radius are not scaled.
+	rim.position.x = -s*(VISUAL_FRONT_OFFSET if centre.z<0 else VISUAL_REAR_OFFSET)
+	rim.scale.x = VISUAL_WHEEL_WIDTH
 	rims[Vector2i(0,int(s))] = rim.mesh
 
 

@@ -15,6 +15,10 @@ const PROFILE := [
 	Vector3(0.765,0.841,2.20)]
 const SIDE_ROWS := 10
 const TOP_ROWS := 12
+const ARCH_RADIUS := 0.432
+const ARCH_BLEND := 0.500
+const ARCH_LENGTH := 0.457
+const LINER := Color("0b0d0f")
 
 static func profile(z: float) -> Vector3:
 	for i in range(1,PROFILE.size()):
@@ -37,18 +41,18 @@ static func half_width(z: float) -> float:
 static func underside(z: float) -> float:
 	var d:=axle_distance(z)
 	var sill:=0.215+0.108*smoothstep(1.89,2.28,absf(z))
-	var open:=1.0-smoothstep(0.392,0.448,d)
-	var arch:=0.348+sqrt(maxf(0.0,0.392*0.392-d*d))
+	var open:=1.0-smoothstep(ARCH_LENGTH,ARCH_BLEND,d)
+	var arch:=0.348+ARCH_RADIUS*sqrt(maxf(0.0,1.0-pow(d/ARCH_LENGTH,2.0)))
 	return lerpf(sill,arch,open)
 
 static func side_point(z: float,t: float,side: float) -> Vector3:
 	var p:=profile(z)
 	var w:=half_width(z)
-	var opening:=1.0-smoothstep(0.392,0.448,axle_distance(z))
+	var opening:=1.0-smoothstep(ARCH_LENGTH,ARCH_BLEND,axle_distance(z))
 	# Pronounced wheel haunch and sill tuck, soft shoulder break instead of a
 	# planar door slab. A small pressed crease catches a real specular highlight.
 	var x:=w-0.122*pow(1.0-t,2.1)+0.018*sin(PI*t)+0.032*exp(-pow((t-0.72)/0.11,2.0))
-	x+=opening*0.048*(1.0-t)
+	x+=opening*0.063*(1.0-t)
 	return Vector3(side*x,lerpf(underside(z),p.y-0.105,t),z)
 
 static func deck_y(z: float,x: float) -> float:
@@ -112,7 +116,7 @@ static func bodywork(body: RefCounted,trim: RefCounted,color: Color) -> void:
 	var zs: Array[float]=[]
 	for i in 95: zs.append(lerpf(-2.28,2.20,float(i)/94.0))
 	for axle: float in [-1.39,1.39]:
-		for i in 33: zs.append(axle-0.392*cos(PI*i/32.0))
+		for i in 33: zs.append(axle-ARCH_LENGTH*cos(PI*i/32.0))
 	# Explicit close/end stations round the bonnet and tail in plan.
 	for z: float in [-2.23,-2.18,-2.12,-0.81,1.74,2.05,2.12,2.17]: zs.append(z)
 	zs.sort()
@@ -125,11 +129,22 @@ static func bodywork(body: RefCounted,trim: RefCounted,color: Color) -> void:
 			if not rows.is_empty():
 				var previous: PackedVector3Array=rows.back()
 				var inset:=Vector3.LEFT*side*0.21
-				trim.face(previous[0],row[0],row[0]+inset,previous[0]+inset,BLACK)
-				if minf(axle_distance(z),axle_distance(old))<0.445:
+				if minf(axle_distance(z),axle_distance(old))<ARCH_BLEND:
+					# A separate deep wheel-well liner behind the tread. Its roof
+					# curves upward from the exterior flange, and its back wall
+					# prevents the open arch showing through the cabin.
+					var inner_a:=Vector3(side*0.47,previous[0].y+0.035,old)
+					var inner_b:=Vector3(side*0.47,row[0].y+0.035,z)
+					var outer_a:=previous[0]-Vector3.RIGHT*side*0.014
+					var outer_b:=row[0]-Vector3.RIGHT*side*0.014
+					trim.face(outer_a,outer_b,inner_b,inner_a,LINER)
+					trim.face(inner_a,inner_b,Vector3(side*0.47,0.165,z),Vector3(side*0.47,0.165,old),LINER)
+				else:
+					trim.face(previous[0],row[0],row[0]+inset,previous[0]+inset,BLACK)
+				if minf(axle_distance(z),axle_distance(old))<ARCH_BLEND:
 					# Pressed wheel-arch flange: continuous painted rim, turned inner lip.
-					var reach_a:=1.0-smoothstep(0.382,0.445,axle_distance(old))
-					var reach_b:=1.0-smoothstep(0.382,0.445,axle_distance(z))
+					var reach_a:=1.0-smoothstep(ARCH_LENGTH-0.010,ARCH_BLEND,axle_distance(old))
+					var reach_b:=1.0-smoothstep(ARCH_LENGTH-0.010,ARCH_BLEND,axle_distance(z))
 					var a0:=previous[0]+Vector3.RIGHT*side*0.004
 					var b0:=row[0]+Vector3.RIGHT*side*0.004
 					var a1:=side_point(old,0.085,side)+Vector3.RIGHT*side*(0.023*reach_a+0.004)

@@ -51,11 +51,14 @@ func populate(deco: RefCounted, terrain: RefCounted, trees: RefCounted, distant:
 			deco.box(foot+Vector3.UP*1.84,Vector3(0.123,0.08,0.123),WHITE)
 
 		# A few open meadows let the peaks show between the wooded stretches.
-		var cliff := (side<0 and variant in [1,5]) or (side>0 and variant in [2,6])
+		var cliff := _is_cut(side,variant)
 		if cliff:
 			for d in range(10,93,7):
 				var size := rng.randf_range(4.0,8.5)
-				_crag(terrain,Vector3(side*(size+11.5),-0.6,-d),size,rng.randf_range(7.0,16.0))
+				var height := rng.randf_range(7.0,16.0)
+				var foot_d := float(d)
+				var x := 12.0+0.35*size
+				_crag(terrain,Vector3(side*x,_cut_height(x,foot_d,side,variant)-0.5,-foot_d),size*0.38,height*0.21)
 				for k in 3:
 					var r := rng.randf_range(1.2,3.7)
 					var foot := Vector3(side*(8.8+r),-0.35,-d+k*1.9)
@@ -94,6 +97,20 @@ func populate(deco: RefCounted, terrain: RefCounted, trees: RefCounted, distant:
 		_cableway(deco)
 
 
+func _is_cut(side: int, variant: int) -> bool:
+	return (side<0 and variant in [1,5]) or (side>0 and variant in [2,6])
+
+
+func _cut_height(x: float,d: float,side: int,variant: int) -> float:
+	if not _is_cut(side,variant): return 0.0
+	var fade := smoothstep(0.0,14.0,minf(d,Profile.SPAN-d))
+	var offset := 0.57*sin(d*0.32+variant)+0.29*cos(d*0.93+side)
+	var terrace := smoothstep(11.5+offset,14.8+offset,x)*2.8+smoothstep(15.9+offset,18.8+offset,x)*4.2
+	var talus := 0.64*sin(d*0.61+x*1.12)+0.33*sin(d*1.41-x*1.64)
+	var edge := smoothstep(10.5,13.5,x)*(1.0-smoothstep(23.0,29.0,x))
+	return fade*(terrace*(1.0-smoothstep(20.0,29.0,x))+talus*edge)
+
+
 func _banks(m: RefCounted, side: int, variant: int) -> void:
 	# Taper variations out at both ends so any two variants share an exact seam.
 	var rows: Array[PackedVector3Array] = []
@@ -109,9 +126,16 @@ func _banks(m: RefCounted, side: int, variant: int) -> void:
 		])
 		for x: float in [9.55,10.7,12,14,16,18,20,23,28,34,42,55,82]:
 			var rise := 0.11+fade*(0.16*sin(d*0.26+x*0.57)+0.08*cos(d*0.5-x*0.81))
-			row.append(Vector3(x*side,rise,-d))
+			row.append(Vector3(x*side,rise+_cut_height(x,d,side,variant),-d))
 		rows.append(row)
+	var start: int=m.verts.size()
 	_surface(m,rows,SNOW,side>0)
+	if _is_cut(side,variant):
+		for i in range(start,m.verts.size()):
+			var pos: Vector3=m.verts[i]
+			var n: Vector3=m.normals[i]
+			if absf(pos.x)>11.2 and absf(pos.x)<28.0 and pos.y>0.7 and absf(n.y)<0.79:
+				m.colours[i]=ROCK
 
 
 func _contact(m: RefCounted, start: int, p: Vector3, radius: float) -> void:
@@ -123,7 +147,7 @@ func _contact(m: RefCounted, start: int, p: Vector3, radius: float) -> void:
 			var id := start+row*BANK_WIDTH+j
 			var shade := 0.58+0.42*smoothstep(0.0,radius,p.distance_to(m.verts[id]))
 			var tint: Color = m.colours[id]
-			if tint.r>SNOW.r*shade:
+			if tint.a>0.35 and tint.r>SNOW.r*shade:
 				m.colours[id] = Color(SNOW.r*shade,SNOW.g*shade,SNOW.b*shade,0.5)
 
 
@@ -142,7 +166,30 @@ func _fir(near_trees: RefCounted, far_trees: RefCounted, p: Vector3, h: float) -
 
 
 func _crag(m: RefCounted, p: Vector3, radius: float, h: float) -> void:
-	RockScan.append(m,p,radius,h,hash(p),ROCK)
+	if radius<1.3:
+		RockScan.append(m,p,radius,h,hash(p),ROCK)
+		return
+	# Broken angular stone slabs, snow accumulation from the terrain shader.
+	var rand := RandomNumberGenerator.new()
+	rand.seed=hash(p)
+	var bands: Array[PackedVector3Array]=[]
+	var phase := rand.randf()*TAU
+	var tiers := [0.78,1.0,0.77,0.42]
+	for j in 4:
+		var ring := PackedVector3Array()
+		var level: float=[0.0,0.21,0.68,1.0][j]
+		for k in 7:
+			var a := phase+TAU*k/7.0
+			var r: float=radius*tiers[j]*(0.76+0.31*rand.randf())
+			ring.append(p+Vector3(cos(a)*r+0.22*j*radius,h*level+rand.randf_range(-0.07,0.07)*h,sin(a)*r*0.76))
+		bands.append(ring)
+	for j in 3:
+		for k in 7:
+			var next := (k+1)%7
+			m.face(bands[j][k],bands[j+1][k],bands[j+1][next],bands[j][next],ROCK)
+	var tip := p+Vector3(radius*0.49,h*1.02,0)
+	for k in 7:
+		m.face(bands[3][k],tip,bands[3][(k+1)%7],bands[3][(k+1)%7],ROCK)
 
 
 func _chalet(m: RefCounted, p: Vector3, side: int, style: int) -> void:

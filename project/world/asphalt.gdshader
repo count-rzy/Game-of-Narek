@@ -38,8 +38,8 @@ void fragment(){
 		float cover = clamp(0.035+tracks*(0.08+patch*0.69+powder*0.26)+banks*0.88,0.0,1.0);
 		cover += (1.0-tracks)*0.052*tread*powder;
 		ALBEDO = mix(stone*vec3(0.32,0.41,0.56)+vec3(0.018,0.028,0.043),vec3(0.59,0.66,0.74),cover);
-		ROUGHNESS = mix(0.44,0.92,cover);
-		SPECULAR = 0.26;
+		ROUGHNESS = mix(0.53,0.92,cover);
+		SPECULAR = mix(0.17,0.26,cover);
 	} else if (street) {
 		float wet = smoothstep(0.21,0.73,texture(noise_map,road_uv*vec2(0.08,0.04)).r+bump.x*0.21);
 		ALBEDO *= (0.94-0.52*wet)*vec3(0.80,0.77,0.89);
