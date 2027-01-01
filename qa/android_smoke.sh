@@ -73,7 +73,13 @@ if [[ -n "${PREVIOUS_APK:-}" ]]; then
   adb shell am start -W -n "$activity"
   wait_for_log NAREK_RENDERED 150
   sleep 3
-  adb shell input swipe 880 455 880 455 9200
+  if [[ "${PREVIOUS_GARAGE:-0}" == 1 ]]; then
+    wait_game_focus
+    adb shell input tap 521 492
+    wait_for_log "NAREK_ROAD_VISIBLE orange" 150
+    sleep 2
+  fi
+  adb shell input swipe 880 455 880 455 16000
   adb shell input swipe 789 474 789 474 5100
   adb shell input tap 855 42
   wait_for_log NAREK_SUMMARY
