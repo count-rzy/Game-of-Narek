@@ -86,7 +86,13 @@ void fragment() {
 			SPECULAR=0.53;
 		}
 	}
-	if(!lamps && lens_type!=0 && local.z < -2.318 && local.y > 0.523 && abs(local.x)>0.462){
+	if(!lamps && premium_trim && COLOR.a>0.93 && COLOR.a<0.97 && local.z < -2.26 && local.y>0.53) {
+		METALLIC=0.07;
+		ROUGHNESS=0.23;
+		ALBEDO=COLOR.rgb;
+		EMISSION=vec3(0.36,0.40,0.42)*(0.06+0.10*rim)*(1.0-bent);
+		if(lens_type!=0) EMISSION+=(lens_type==1?vec3(1.4,0.66,0.06):vec3(0.87,1.19,1.63))*(1.0-bent);
+	} else if(!lamps && !premium_trim && lens_type!=0 && local.z < -2.318 && local.y > 0.523 && abs(local.x)>0.462){
 		EMISSION += lens_type==1 ? vec3(2.6,1.1,0.06) : vec3(1.72,2.37,3.25);
 	}
 }

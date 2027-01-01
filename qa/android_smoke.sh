@@ -188,10 +188,9 @@ wait_for_log NAREK_QA_CRASH_RESULT 90
 adb exec-out screencap -p > build/android-crash-result.png
 wait_for_log NAREK_QA_CRASH_OK 90
 echo "ANDROID_CRASH_OK"
-# A/B captures use identical game camera, garage lighting and the user's
-# equipped finish; the QA-only script switches the released kit mesh/material
-# to the new one, not the production save. Capture each held rendered pose.
-for pose in BEFORE_REAR BEFORE_QUARTER BEFORE_SIDE AFTER_REAR AFTER_QUARTER AFTER_SIDE AFTER_FRONT BEFORE_ROAD AFTER_ROAD STREET STOCK COIL; do
+# New GT captures use the same actual scene, camera, outfit and pose labels
+# as the archived v0.8.0/hotfix A/B captures. These are QA-only saves.
+for pose in AFTER_REAR AFTER_QUARTER AFTER_SIDE AFTER_FRONT AFTER_ROAD STREET STOCK COIL RUST_REAR RUST_SIDE RUST_FRONT; do
   wait_for_log "NAREK_QA_AERO_${pose}" 150
   wait_game_focus
   adb exec-out screencap -p > "build/android-aero-${pose,,}.png"

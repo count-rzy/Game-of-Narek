@@ -5,19 +5,30 @@ const Coach = preload("coachwork.gd")
 const BLACK := Color("191b20")
 const TRIM := Color("9c9e99")
 const GLASS := Color("27343c")
+# A wider-shouldered, flatter-nosed classic grand tourer. The original
+# axle stations, overall length and collision envelope are unchanged.
 const PROFILE := [
-	Vector3(0.76,0.755,-2.28),Vector3(0.83,0.817,-2.17),
-	Vector3(0.88,0.876,-1.88),Vector3(0.91,0.912,-1.53),
-	Vector3(0.923,0.925,-1.39),Vector3(0.879,0.899,-0.80),
-	Vector3(0.834,0.865,-0.23),Vector3(0.851,0.880,0.47),
-	Vector3(0.911,0.944,0.92),Vector3(0.946,0.985,1.39),
-	Vector3(0.922,0.954,1.72),Vector3(0.856,0.898,1.98),
-	Vector3(0.765,0.841,2.20)]
-const SIDE_ROWS := 10
+	Vector3(0.808,0.837,-2.28),Vector3(0.862,0.876,-2.15),
+	Vector3(0.904,0.930,-1.88),Vector3(0.928,0.956,-1.53),
+	Vector3(0.937,0.966,-1.39),Vector3(0.899,0.942,-0.80),
+	Vector3(0.858,0.927,-0.23),Vector3(0.871,0.941,0.47),
+	Vector3(0.923,0.986,0.92),Vector3(0.952,1.005,1.39),
+	Vector3(0.936,0.978,1.72),Vector3(0.890,0.929,1.98),
+	Vector3(0.824,0.897,2.20)]
+const SIDE_ROWS := 16
+const SIDE_RING_T := [0.0,0.05,0.10,0.15,0.20,0.25,0.30,0.38,0.45,0.55,0.60,0.65,0.70,0.75,0.85,0.925,1.0]
 const TOP_ROWS := 12
-const ARCH_RADIUS := 0.432
-const ARCH_BLEND := 0.500
-const ARCH_LENGTH := 0.457
+const ARCH_RADIUS := 0.421
+const ARCH_BLEND := 0.493
+const ARCH_LENGTH := 0.449
+# The lower door pushes outward, the middle is pressed inward, and the
+# precise upper ridge wraps continuously across the fenders. These are
+# physical panel sections, not a line drawn onto a round cylinder.
+const SIDE_SECTION := [
+	Vector2(0.0,-0.096),Vector2(0.10,-0.074),Vector2(0.20,-0.027),
+	Vector2(0.30,-0.025),Vector2(0.45,-0.053),Vector2(0.55,-0.049),
+	Vector2(0.65,0.008),Vector2(0.70,0.020),Vector2(0.75,0.008),
+	Vector2(0.85,-0.004),Vector2(1.0,0.0)]
 const LINER := Color(0.041,0.048,0.056,0.42) # dedicated unlit-in-shadow rubberized undercoat role
 
 static func profile(z: float) -> Vector3:
@@ -36,36 +47,50 @@ static func axle_distance(z: float) -> float:
 	return minf(absf(z+1.39),absf(z-1.39))
 
 static func half_width(z: float) -> float:
-	return profile(z).x+0.055*(1.0-smoothstep(0.23,0.76,axle_distance(z)))
+	return profile(z).x+0.060*(1.0-smoothstep(0.20,0.70,axle_distance(z)))
 
 static func underside(z: float) -> float:
 	var d:=axle_distance(z)
-	var sill:=0.215+0.108*smoothstep(1.89,2.28,absf(z))
+	var sill:=0.213+0.105*smoothstep(1.89,2.28,absf(z))
 	var open:=1.0-smoothstep(ARCH_LENGTH,ARCH_BLEND,d)
 	var arch:=0.348+ARCH_RADIUS*sqrt(maxf(0.0,1.0-pow(d/ARCH_LENGTH,2.0)))
 	return lerpf(sill,arch,open)
+
+static func _side_offset(t: float) -> float:
+	for i in range(1,SIDE_SECTION.size()):
+		var a: Vector2=SIDE_SECTION[i-1]
+		var b: Vector2=SIDE_SECTION[i]
+		if t<=b.x:
+			return lerpf(a.y,b.y,clampf((t-a.x)/(b.x-a.x),0.0,1.0))
+	return 0.0
 
 static func side_point(z: float,t: float,side: float) -> Vector3:
 	var p:=profile(z)
 	var w:=half_width(z)
 	var opening:=1.0-smoothstep(ARCH_LENGTH,ARCH_BLEND,axle_distance(z))
-	# Pronounced wheel haunch and sill tuck, soft shoulder break instead of a
-	# planar door slab. A small pressed crease catches a real specular highlight.
-	var x:=w-0.122*pow(1.0-t,2.1)+0.018*sin(PI*t)+0.032*exp(-pow((t-0.72)/0.11,2.0))
-	x+=opening*0.063*(1.0-t)
+	# The character line is sharper at the doors and fades across the
+	# strongly rolled flare around each wheel opening.
+	var pressed:=_side_offset(t)
+	var flare:=0.056*pow(1.0-t,2.2)*opening
+	var x:=w+pressed+flare
 	return Vector3(side*x,lerpf(underside(z),p.y-0.105,t),z)
 
 static func deck_y(z: float,x: float) -> float:
 	var p:=profile(z)
 	var w:=half_width(z)
-	var circle:=sqrt(maxf(0.0,1.0-pow(clampf(absf(x)/w,0.0,1.0),2.0)))
-	var hood: float=(1.0-smoothstep(-1.0,-0.69,z))*0.039*pow(circle,4.0)
-	var rear: float=0.024*smoothstep(0.75,1.55,z)*(1.0-smoothstep(1.90,2.20,z))*circle*circle
-	return p.y-0.105+0.105*circle+0.023*circle*circle+hood+rear
+	var u:=clampf(absf(x)/w,0.0,1.0)
+	# Nearly flat bonnet / deck, then a controlled radius into the beltline.
+	# Raised pressed ribs of the bonnet catch light without sculpting a bubble.
+	var shoulder:=0.087*smoothstep(1.0,0.77,u)
+	var crown:=0.018*(1.0-u*u)
+	var hood_mask:=smoothstep(-2.24,-1.90,z)*(1.0-smoothstep(-1.16,-0.83,z))
+	var spine:=0.015*hood_mask*exp(-pow((u-0.57)/0.15,2.0))
+	var centre_press:=0.011*hood_mask*(1.0-smoothstep(0.48,0.61,u))
+	return p.y-0.105+shoulder+crown+spine+centre_press
 
 static func _section(z: float,side: float) -> PackedVector3Array:
 	var row:=PackedVector3Array()
-	for i in SIDE_ROWS+1: row.append(side_point(z,float(i)/SIDE_ROWS,side))
+	for t: float in SIDE_RING_T: row.append(side_point(z,t,side))
 	var w:=half_width(z)
 	for i in range(1,TOP_ROWS+1):
 		var x:=w*cos(float(i)/TOP_ROWS*PI*0.5)
@@ -85,25 +110,38 @@ static func _grid(m: RefCounted, rows: Array[PackedVector3Array], tint: Color, s
 			m.verts.append(rows[i][j]);m.normals.append(n);m.colours.append(tint)
 			if i==0 or j==0: continue
 			var z: float=(rows[i][j].z+rows[i-1][j].z)*0.5
-			if open_cabin and j>SIDE_ROWS+4 and z> -0.81 and z<1.74: continue
+			if open_cabin and j>SIDE_ROWS+5 and z> -0.855 and z<1.652: continue
 			var k:=start+i*stride+j
 			if side>0: m.indices.append_array([k-stride-1,k,k-stride,k-stride-1,k-1,k])
 			else: m.indices.append_array([k-stride-1,k-stride,k,k-stride-1,k,k-1])
+
+static func _recess(z: float,p: Vector3) -> Vector3:
+	# Sculpt a true inset in the end panel for the dark grille/lamp fascia.
+	# The painted hood edge, corners and full bumper remain forward of it.
+	var low:=0.500 if z<0.0 else 0.592
+	var high:=0.791 if z<0.0 else 0.831
+	var mask:=smoothstep(low-0.022,low+0.013,p.y)*(1.0-smoothstep(high-0.010,high+0.025,p.y))
+	mask*=1.0-smoothstep(0.756,0.807,absf(p.x))
+	p.z-=signf(z)*0.059*mask
+	return p
+
 
 static func _end_cap(m: RefCounted,z: float,tint: Color) -> void:
 	var edge:=_section(z,-1.0)
 	var right:=_section(z,1.0)
 	for j in range(right.size()-2,-1,-1): edge.append(right[j])
-	# An inset crown of quads avoids a large triangulated flat bumper block.
-	var centre:=Vector3(0,0.57,z+signf(z)*0.012)
+	var centre:=Vector3(0,0.62 if z<0.0 else 0.68,z+signf(z)*0.010)
+	# A denser radial grid carries the real recessed fascia with beveled
+	# shoulders. No separate flat plate intersects the painted end panel.
 	var rings: Array[PackedVector3Array]=[]
-	for t: float in [0.0,0.32,0.70]:
+	for t: float in [0.0,0.18,0.36,0.57,0.79,0.92]:
 		var r:=PackedVector3Array()
 		for p in edge:
 			var v:=p.lerp(centre,t)
-			v.z+=signf(z)*0.018*sin(t*PI)
-			r.append(v)
+			v.z+=signf(z)*0.013*sin(t*PI)
+			r.append(_recess(z,v))
 		rings.append(r)
+	centre=_recess(z,centre)
 	for i in edge.size():
 		var j:=posmod(i+1,edge.size())
 		for k in range(1,rings.size()):
@@ -114,11 +152,11 @@ static func _end_cap(m: RefCounted,z: float,tint: Color) -> void:
 
 static func bodywork(body: RefCounted,trim: RefCounted,color: Color) -> void:
 	var zs: Array[float]=[]
-	for i in 95: zs.append(lerpf(-2.28,2.20,float(i)/94.0))
+	for i in 81: zs.append(lerpf(-2.28,2.20,float(i)/80.0))
 	for axle: float in [-1.39,1.39]:
-		for i in 33: zs.append(axle-ARCH_LENGTH*cos(PI*i/32.0))
+		for i in 29: zs.append(axle-ARCH_LENGTH*cos(PI*i/28.0))
 	# Explicit close/end stations round the bonnet and tail in plan.
-	for z: float in [-2.23,-2.18,-2.12,-0.81,1.74,2.05,2.12,2.17]: zs.append(z)
+	for z: float in [-2.23,-2.18,-2.12,-0.855,-0.89,1.652,1.70,2.05,2.12,2.17]: zs.append(z)
 	zs.sort()
 	for side: float in [-1,1]:
 		var rows: Array[PackedVector3Array]=[]
@@ -165,26 +203,40 @@ static func bodywork(body: RefCounted,trim: RefCounted,color: Color) -> void:
 		var seam:=PackedVector3Array()
 		for i in 13:
 			var t:=lerpf(0.98,0.10,i/12.0)
-			seam.append(side_point(-0.73-0.035*t,t,side)+Vector3.RIGHT*side*0.005)
+			seam.append(side_point(-0.73-0.035*t,t,side)+Vector3.RIGHT*side*0.0065)
 		for i in 19:
 			var z:=lerpf(-0.73,0.68,i/18.0)
-			seam.append(side_point(z,0.10,side)+Vector3.RIGHT*side*0.005)
+			seam.append(side_point(z,0.10,side)+Vector3.RIGHT*side*0.0065)
 		for i in 13:
 			var t:=lerpf(0.10,0.98,i/12.0)
-			seam.append(side_point(0.68+0.06*t,t,side)+Vector3.RIGHT*side*0.005)
-		for i in range(1,seam.size()): trim.beam(seam[i-1],seam[i],0.005,0.005,BLACK)
-		# Slim stainless rocker molding and a sensible, tight bonnet seam.
-		for i in 20:
-			var z0:=lerpf(-0.93,0.87,i/20.0);var z1:=lerpf(-0.93,0.87,(i+1)/20.0)
-			trim.beam(side_point(z0,0.025,side)+Vector3.RIGHT*side*0.006,side_point(z1,0.025,side)+Vector3.RIGHT*side*0.006,0.012,0.015,TRIM)
+			seam.append(side_point(0.68+0.06*t,t,side)+Vector3.RIGHT*side*0.0065)
+		for i in range(1,seam.size()): trim.beam(seam[i-1],seam[i],0.0048,0.0045,BLACK)
+		# Thin trim follows the pressed rocker ridge; avoid chrome rails
+		# sticking out below the swept door surface.
 		for i in 24:
-			var z0:=lerpf(-2.15,-0.82,i/24.0);var z1:=lerpf(-2.15,-0.82,(i+1)/24.0)
-			var x0:=minf(0.62,half_width(z0)*0.78);var x1:=minf(0.62,half_width(z1)*0.78)
-			trim.beam(Vector3(side*x0,deck_y(z0,x0)+0.0035,z0),Vector3(side*x1,deck_y(z1,x1)+0.0035,z1),0.005,0.004,BLACK)
-		for i in 18:
-			var z0:=lerpf(1.73,2.12,i/18.0);var z1:=lerpf(1.73,2.12,(i+1)/18.0)
-			var x0:=half_width(z0)*0.75;var x1:=half_width(z1)*0.75
-			trim.beam(Vector3(side*x0,deck_y(z0,x0)+0.003,z0),Vector3(side*x1,deck_y(z1,x1)+0.003,z1),0.004,0.004,BLACK)
+			var z0:=lerpf(-0.86,0.86,i/24.0);var z1:=lerpf(-0.86,0.86,(i+1)/24.0)
+			trim.beam(side_point(z0,0.11,side)+Vector3.RIGHT*side*0.004,side_point(z1,0.11,side)+Vector3.RIGHT*side*0.004,0.008,0.008,Color("3a4145"))
+		var hood_seam:=PackedVector3Array()
+		for i in 30:
+			var z:=lerpf(-2.13,-0.92,i/29.0)
+			var x:=minf(0.665,half_width(z)*0.795)
+			hood_seam.append(Vector3(side*x,deck_y(z,x)+0.005,z))
+		for i in range(1,hood_seam.size()):
+			trim.beam(hood_seam[i-1],hood_seam[i],0.0045,0.005,BLACK)
+		for front: bool in [true,false]:
+			var edge:=PackedVector3Array()
+			for i in 17:
+				var x:=lerpf(0.0,0.665,i/16.0)
+				var z:=(-2.13+0.034*pow(x/0.665,2.0)) if front else (-0.92-0.023*pow(x/0.665,2.0))
+				edge.append(Vector3(side*x,deck_y(z,x)+0.005,z))
+			for i in range(1,edge.size()): trim.beam(edge[i-1],edge[i],0.0045,0.005,BLACK)
+		for i in 20:
+			var z0:=lerpf(1.71,2.11,i/20.0);var z1:=lerpf(1.71,2.11,(i+1)/20.0)
+			var x0:=half_width(z0)*0.77;var x1:=half_width(z1)*0.77
+			trim.beam(Vector3(side*x0,deck_y(z0,x0)+0.005,z0),Vector3(side*x1,deck_y(z1,x1)+0.005,z1),0.0045,0.0045,BLACK)
+		for i in 14:
+			var x0:=half_width(2.11)*0.77*i/14.0;var x1:=half_width(2.11)*0.77*(i+1)/14.0
+			trim.beam(Vector3(side*x0,deck_y(2.11,x0)+0.005,2.11),Vector3(side*x1,deck_y(2.11,x1)+0.005,2.11),0.0045,0.0045,BLACK)
 		for j in 8:
 			var x:=side*(0.08+j*0.044)
 			trim.beam(Vector3(x,deck_y(-0.89,x)+0.004,-0.89),Vector3(x,deck_y(-0.81,x)+0.004,-0.81),0.010,0.005,BLACK)
@@ -194,107 +246,119 @@ static func bodywork(body: RefCounted,trim: RefCounted,color: Color) -> void:
 	_end_cap(body,-2.28,color);_end_cap(body,2.20,color)
 	trim.box(Vector3(0,0.265,0),Vector3(1.42,0.12,3.86),LINER)
 
-static func _surface(m: RefCounted,metal: RefCounted,rows: Array,tint: Color,columns: int,mold: bool) -> void:
+static func _surface(m: RefCounted,metal: RefCounted,rows: Array,tint: Color,columns: int,mold: bool,deck_edge:=0) -> void:
 	var prev:=PackedVector3Array()
+	var first:=PackedVector3Array()
 	for row: Vector4 in rows:
 		var next:=PackedVector3Array()
+		var deck_weight:=0.0
+		if deck_edge!=0:
+			var edge: Vector4=rows.front() if deck_edge<0 else rows.back()
+			deck_weight=1.0-smoothstep(0.0,0.19,absf(row.x-edge.x))
 		for j in columns+1:
 			var u: float=-1.0+2.0*j/columns
-			next.append(Vector3(row.z*u,row.y+row.w*(1.0-u*u),row.x))
-		if not prev.is_empty():
+			var x:=row.z*u
+			var crown:=row.w*(1.0-u*u)
+			# Preserve the rail at the edges while matching the actual
+			# crowned sheet metal exactly at the windshield/backlight base.
+			if deck_weight>0.0:
+				crown=lerpf(crown,deck_y(row.x,x)-deck_y(row.x,row.z),deck_weight)
+			next.append(Vector3(x,row.y+crown,row.x))
+		if prev.is_empty(): first=next
+		else:
 			for j in columns: m.face(prev[j],next[j],next[j+1],prev[j+1],tint)
 			if mold:
-				for k in [0,columns]: metal.beam(prev[k],next[k],0.014,0.014,Color("b3bab8"))
+				for k in [0,columns]: metal.beam(prev[k],next[k],0.012,0.012,Color("545c5e"))
 		prev=next
 	if mold:
-		for edge: Vector4 in [rows.front(),rows.back()]:
+		for edge: PackedVector3Array in [first,prev]:
 			for j in columns:
-				var u: float=-1.0+2.0*j/columns;var v: float=-1.0+2.0*(j+1)/columns
-				metal.beam(Vector3(edge.z*u,edge.y+edge.w*(1-u*u),edge.x),Vector3(edge.z*v,edge.y+edge.w*(1-v*v),edge.x),0.016,0.014,Color("454e52"))
+				metal.beam(edge[j],edge[j+1],0.012,0.011,Color("3c4649"))
 
-static func _pane_edge(z: float,side: float) -> Vector3:
-	var base:=Vector3(side*0.754,deck_y(-0.85,0.754)+0.01,-0.85)
-	var a:=Vector3(side*0.604,1.349,-0.11)
-	var b:=Vector3(side*0.605,1.343,0.69)
-	var c:=Vector3(side*0.797,deck_y(1.18,0.797)+0.008,1.18)
-	if z<=-0.11:
-		var t:=clampf((z+0.85)/0.74,0,1)
-		return base.lerp(a,t)+Vector3.UP*0.018*sin(PI*t)
-	if z<=0.69:
-		var t:=clampf((z+0.11)/0.8,0,1)
-		return a.lerp(b,t)+Vector3.UP*0.022*sin(PI*t)
-	return b.lerp(c,clampf((z-0.69)/0.49,0,1))
+# Every glazing and painted pillar uses the very same cabin rail. In the
+# previous canopy the backlight and side rail had independent curves,
+# leaving an absurd upright triangular sail behind the quarter window.
+static func canopy_rows() -> Array:
+	var front: Array=[];var roof: Array=[];var rear: Array=[]
+	var start_z:=-0.89
+	var start_x:=0.744
+	var base_y:=deck_y(start_z,start_x)+0.008
+	for i in 18:
+		var t:=float(i)/17.0
+		front.append(Vector4(lerpf(start_z,-0.16,t),lerpf(base_y,1.284,t)+0.015*sin(PI*t),lerpf(start_x,0.596,t),lerpf(0.026,0.062,t)))
+	for i in 20:
+		var t:=float(i)/19.0
+		roof.append(Vector4(lerpf(-0.16,0.61,t),lerpf(1.284,1.279,t)+0.013*sin(PI*t),0.596+0.012*sin(PI*t),0.062+0.006*sin(PI*t)))
+	var end_z:=1.70
+	var end_x:=0.735
+	for i in 26:
+		var t:=float(i)/25.0
+		rear.append(Vector4(lerpf(0.61,end_z,t),lerpf(1.279,deck_y(end_z,end_x)+0.006,t)+0.027*sin(PI*t),lerpf(0.596,end_x,t),lerpf(0.062,0.021,t)))
+	return [front,roof,rear]
+
 
 static func canopy(body: RefCounted, trim: RefCounted, glass: RefCounted, color: Color) -> void:
-	var front: Array=[];var roof: Array=[];var rear: Array=[]
-	var base_y:=deck_y(-0.85,0.754)+0.010
-	for i in 15:
-		var t:=float(i)/14.0
-		front.append(Vector4(lerpf(-0.85,-0.11,t),lerpf(base_y,1.349,t)+0.018*sin(PI*t),lerpf(0.754,0.604,t),lerpf(0.035,0.061,t)))
-	for i in 19:
-		var t:=float(i)/18.0
-		roof.append(Vector4(lerpf(-0.11,0.69,t),lerpf(1.349,1.343,t)+0.022*sin(PI*t),0.604+0.014*sin(PI*t),0.061+0.008*sin(PI*t)))
-	for i in 23:
-		var t:=float(i)/22.0
-		var z:=lerpf(0.69,1.77,t)
-		var x:=lerpf(0.605,0.710,t)
-		rear.append(Vector4(z,lerpf(1.343,deck_y(1.77,0.710)+0.014,t)+0.041*sin(PI*t),x,lerpf(0.061,0.027,t)))
-	_surface(glass,trim,front,GLASS,24,true)
-	_surface(body,trim,roof,color,24,false)
-	_surface(glass,trim,rear,GLASS,24,true)
+	var sections:=canopy_rows()
+	var front: Array=sections[0];var roof: Array=sections[1];var rear: Array=sections[2]
+	_surface(glass,trim,front,GLASS,24,true,-1)
+	_surface(body,trim,roof,color,20,false)
+	_surface(glass,trim,rear,GLASS,24,true,1)
+	var rails: Array=front.duplicate()
+	rails.append_array(roof.slice(1));rails.append_array(rear.slice(1))
 	for s: float in [-1,1]:
-		# Curved side glass, a rubber gasket, bright belt trim and a thin
-		# body-coloured A-pillar. The window is no longer a single flat quad.
 		var prev:=PackedVector3Array()
-		for i in 39:
-			var z:=lerpf(-0.85,1.18,i/38.0)
-			var top:=_pane_edge(z,s)
-			var x:=half_width(z)*lerpf(0.86,0.84,smoothstep(0.4,1.18,z))
-			if i==0: x=0.754
-			if i==38: x=0.797
-			var lower:=Vector3(x*s,deck_y(z,x)+0.008,z)
+		var prev_z:=-10.0
+		for i in rails.size():
+			var station: Vector4=rails[i]
+			var z:=station.x
+			var top:=Vector3(s*station.z,station.y,z)
+			# Taper the bottom rail in X, never raise it away from the
+			# metal deck as the cabin narrows. This closes both corners.
+			var fade_start:=smoothstep(-0.89,-0.72,z)
+			var fade_end:=1.0-smoothstep(1.49,1.70,z)
+			var bx:=lerpf(station.z,half_width(z)*0.845,fade_start*fade_end)
+			var lower:=Vector3(s*bx,deck_y(z,bx)-0.005,z)
 			var next:=PackedVector3Array()
-			for j in 7:
-				var t:=float(j)/6.0
-				next.append(lower.lerp(top,t)+Vector3.RIGHT*s*0.017*sin(PI*t)*smoothstep(0.02,0.18,top.y-lower.y))
+			for j in 9:
+				var t:=float(j)/8.0
+				var p:=lower.lerp(top,t)
+				p.x+=s*0.009*sin(PI*t)*smoothstep(0.02,0.16,top.y-lower.y)
+				next.append(p)
 			if i>0:
-				for j in 6:
-					var dest: RefCounted=trim if z>0.47 and z<0.54 else glass
-					var tint:=BLACK if dest==trim else GLASS
+				var mid:=(z+prev_z)*0.5
+				# Front windscreen and rear glass share the top rail.
+				# Paint the A pillar, slim roof/belt strips and integrated
+				# C pillar directly in the side surface; no protruding wedges.
+				for j in 8:
+					var painted:=mid< -0.765 or mid>1.285 or j==0 or j==7
+					var pillar:=mid>0.285 and mid<0.365
+					var dest: RefCounted=body if painted else (trim if pillar else glass)
+					var tint:=color if painted else (BLACK if pillar else GLASS)
 					if s>0: dest.face(prev[j],prev[j+1],next[j+1],next[j],tint)
 					else: dest.face(prev[j],next[j],next[j+1],prev[j+1],tint)
-				trim.beam(prev[0],next[0],0.012,0.012,TRIM)
-				trim.beam(prev[6],next[6],0.012,0.012,Color("747d80"))
-				if z<=-0.09: body.beam(prev[6],next[6],0.041,0.035,color)
-			prev=next
-		# Rounded sail panel and side shoulder connect to the real backlight.
-		var last:=PackedVector3Array()
-		for i in rear.size():
-			var row: Vector4=rear[i]
-			var inner:=Vector3(s*(row.z+0.010),row.y,row.x)
-			var x:=half_width(row.x)*0.87
-			var outer:=_pane_edge(row.x,s) if row.x<1.18 else Vector3(s*x,deck_y(row.x,x)+0.012,row.x)
-			outer.z=row.x
-			var current:=PackedVector3Array()
-			for j in 7:
-				var u:=float(j)/6.0
-				current.append(inner.lerp(outer,u)+Vector3.UP*0.022*sin(PI*u)*sin(PI*i/float(rear.size()-1)))
-			if not last.is_empty():
-				for j in 6:
-					if s>0: body.face(last[j],current[j],current[j+1],last[j+1],color)
-					else: body.face(last[j],last[j+1],current[j+1],current[j],color)
-			last=current
-		var handle:=side_point(0.48,0.81,s)
-		Coach.panel(trim,handle+Vector3.RIGHT*s*0.012,Vector2(0.186,0.040),0.014,0.015,BLACK,s)
-		trim.beam(handle+Vector3(s*0.026,0.005,-0.069),handle+Vector3(s*0.026,0.005,0.069),0.010,0.014,TRIM)
-		# Period-correct small bullet mirror, curved housing rather than a plate.
-		var mount:=Vector3(s*0.859,deck_y(-0.65,0.859)+0.04,-0.65)
-		trim.beam(mount,mount+Vector3(s*0.128,0.105,-0.005),0.024,0.026,BLACK)
-		var p:=mount+Vector3(s*0.140,0.118,-0.005)
-		_ellipsoid(trim,p,Vector3(0.076,0.051,0.108),TRIM,16,8)
-		Coach.panel(trim,p+Vector3.BACK*0.095,Vector2(0.137,0.076),0.028,0.006,Color("344c58"))
+				if mid>=-0.765 and mid<=1.285:
+					trim.beam(prev[1]+Vector3.RIGHT*s*0.003,next[1]+Vector3.RIGHT*s*0.003,0.008,0.009,Color("242c32"))
+					trim.beam(prev[7]+Vector3.RIGHT*s*0.003,next[7]+Vector3.RIGHT*s*0.003,0.008,0.009,Color("242c32"))
+				# A thin rolled roof edge remains physically joined with
+				# both windscreen and side window, without floating bars.
+				if mid>=-0.16 and mid<=0.61:
+					body.beam(prev[8],next[8],0.019,0.019,color)
+			prev=next;prev_z=z
+		var handle:=side_point(0.50,0.76,s)
+		Coach.panel(trim,handle+Vector3.RIGHT*s*0.010,Vector2(0.158,0.039),0.014,0.009,BLACK,s)
+		trim.beam(handle+Vector3(s*0.019,0.003,-0.060),handle+Vector3(s*0.019,0.003,0.060),0.010,0.012,Color("989b97"))
+		# Painted teardrop housing, a recessed glass inset and a small
+		# matte pedestal give the mirrors a real attachment to the door.
+		var mount_x:=half_width(-0.65)*0.95
+		var mount:=Vector3(s*mount_x,deck_y(-0.65,mount_x)+0.018,-0.65)
+		trim.beam(mount,mount+Vector3(s*0.093,0.088,-0.012),0.036,0.027,BLACK)
+		var p:=mount+Vector3(s*0.122,0.105,-0.012)
+		_ellipsoid(body,p,Vector3(0.074,0.049,0.100),color,16,8)
+		Coach.panel(trim,p+Vector3.BACK*0.091,Vector2(0.134,0.075),0.024,0.006,BLACK)
+		Coach.panel(trim,p+Vector3.BACK*0.098,Vector2(0.119,0.061),0.019,0.004,Color("566a72"))
+	var base_y: float=front[0].y
 	for s: float in [-1,1]:
-		trim.beam(Vector3(s*0.54,base_y+0.045,-0.835),Vector3(s*0.17,base_y+0.101,-0.70),0.008,0.009,BLACK)
+		trim.beam(Vector3(s*0.54,base_y+0.039,-0.866),Vector3(s*0.15,base_y+0.083,-0.737),0.008,0.008,BLACK)
 
 static func _ellipsoid(m: RefCounted,p: Vector3,r: Vector3,c: Color,steps: int=16,rows: int=8,tilt: float=0.0) -> void:
 	# Smooth elliptical parts use an indexed grid; no high-poly imported model.

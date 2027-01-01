@@ -84,11 +84,11 @@ static func _detailed_wheel(m: RefCounted,side: float,stock: bool) -> void:
 	# Stamped steel dish, bright lip and genuine open windows between eight
 	# pressed spokes: dark rotor is behind them, not painted onto a solid disc.
 	var rim:=axis*0.145
-	_revolve(m,axis,[Vector2(0.094,0.222),Vector2(0.122,0.227),Vector2(0.146,0.226),Vector2(0.151,0.216),Vector2(0.141,0.203),Vector2(0.122,0.191),Vector2(0.102,0.184)],Color("b0aca1"),64)
+	_revolve(m,axis,[Vector2(0.094,0.235),Vector2(0.122,0.242),Vector2(0.146,0.241),Vector2(0.151,0.230),Vector2(0.141,0.216),Vector2(0.122,0.205),Vector2(0.102,0.198)],Color("b0aca1"),64)
 	for j in 8:
 		var a:=TAU*j/8.0
 		var inner:=0.084
-		var outer:=0.192
+		var outer:=0.208
 		var ray:=Vector3.UP.rotated(axis,a)
 		var v0:=ray.rotated(axis,-0.19);var v1:=ray.rotated(axis,0.19)
 		var w0:=ray.rotated(axis,-0.12);var w1:=ray.rotated(axis,0.12)
@@ -103,7 +103,7 @@ static func _detailed_wheel(m: RefCounted,side: float,stock: bool) -> void:
 	for i in 5:
 		var v:=Vector3.UP.rotated(axis,TAU*i/5.0)
 		m.cylinder(axis*0.158+v*0.058,axis,0.017,0.011,0.011,EDGE,6)
-	m.cylinder(rim+Vector3.UP*0.208,axis,0.030,0.005,0.006,RUBBER,10)
+	m.cylinder(rim+Vector3.UP*0.220,axis,0.030,0.005,0.006,RUBBER,10)
 
 
 static func wheel(m: RefCounted, side: float, detailed: bool, stock := true) -> void:

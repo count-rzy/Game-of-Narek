@@ -54,11 +54,11 @@ func geometry(kind: int, mesh: ArrayMesh) -> void:
 			if p.z>=2.0 and p.z<=2.22 and p.y<0.29: strakes+=1
 		nose=minf(nose,p.z)
 	for index in indices: check(index>=0 and index<verts.size(),"valid mesh index")
-	check(nose>=-2.335 and nose<=-2.29,"splitter follows front bumper outline")
+	check(nose>=-2.360 and nose<=-2.32,"splitter follows front bumper outline")
 	check(min_y>=0.176,"no plank hanging too low")
 	if kind==2:
 		check(strakes>20 and rear>2.16 and rear<=2.235,"real recessed diffuser vanes")
-		check(max_y>=1.22 and max_y<=1.26,"race airfoil remains visible below roof")
+		check(max_y>=1.20 and max_y<=1.23,"race airfoil remains visible below roof")
 	else:
 		check(rear==0.0 and max_y>=0.88 and max_y<1.05,"street ducktail, no track diffuser")
 	print("KIT_GEOMETRY ",kind," vertices=",verts.size()," triangles=",indices.size()/3," flank=",flank," floor=",min_y," rear=",rear," nose=",nose," peak=",max_y)

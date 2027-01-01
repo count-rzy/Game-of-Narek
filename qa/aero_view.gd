@@ -1,9 +1,7 @@
 extends Node
-## Only copied into the CI visual APK. The production package contains neither
-## this fixture nor the prior geometry. Both A/B poses use the exact same
-## live game scene/lighting, changing only the aero mesh and its material.
-const Before = preload("res://qa_aero_before.gd")
-const Batch = preload("res://art/mesh_builder.gd")
+## Only copied into the CI visual APK. Match the actual archived v0.8.0 and
+## hotfix capture scene/camera/configuration, then show both revised styles
+## and the untouched stock/rust restoration stage. No production save.
 var game
 var failed := false
 
@@ -40,19 +38,9 @@ func run() -> void:
 	game.enter_garage()
 	var revised: ArrayMesh=game.car.aero.mesh
 	check(revised!=null,"revised paid kit")
-	var revised_material: Material=game.car.aero.material_override
-	var prior: ArrayMesh=Before.kit(2)
-	var prior_material: Material=Batch.paint(0.32,0.34)
-	game.car.aero.mesh=prior;game.car.aero.material_override=prior_material
-	for pair in [["BEFORE_REAR",0.0],["BEFORE_QUARTER",0.61],["BEFORE_SIDE",PI*0.5]]:
-		game.car.rotation.y=pair[1];await show_frame(pair[0])
-	game.car.aero.mesh=revised;game.car.aero.material_override=revised_material
 	for pair in [["AFTER_REAR",0.0],["AFTER_QUARTER",0.61],["AFTER_SIDE",PI*0.5],["AFTER_FRONT",2.42]]:
 		game.car.rotation.y=pair[1];await show_frame(pair[0])
 	game.restart()
-	game.car.aero.mesh=prior;game.car.aero.material_override=prior_material
-	await show_frame("BEFORE_ROAD")
-	game.car.aero.mesh=revised;game.car.aero.material_override=revised_material
 	await show_frame("AFTER_ROAD")
 	game.finish_drive();game.enter_garage()
 	check(game.ledger.buy("aero","street"),"buy street")
@@ -69,6 +57,17 @@ func run() -> void:
 	game.enter_garage();game.car.rotation.y=0.61
 	await show_frame("COIL")
 	check(game.car.aero.mesh==revised,"same cached track mesh")
+	# A true stock configuration on the same camera, not a hidden kit
+	# or a paint-only variant. Restore values apply only to this QA save.
+	check(game.ledger.install("aero","stock"),"refit factory")
+	check(game.ledger.install("rims","steel"),"factory steel")
+	check(game.ledger.install("paint","orange"),"original copper paint")
+	check(game.ledger.install("suspension","factory"),"factory springs")
+	game.ledger.restoration=0
+	game.enter_garage()
+	check(game.car.aero.mesh==null,"no aero stock")
+	for pair in [["RUST_REAR",0.61],["RUST_SIDE",PI*0.5],["RUST_FRONT",2.42]]:
+		game.car.rotation.y=pair[1];await show_frame(pair[0])
 	game.sound.shutdown();game.queue_free()
 	await get_tree().process_frame;await get_tree().create_timer(0.35).timeout
 	if not failed: print("NAREK_QA_AERO_OK")

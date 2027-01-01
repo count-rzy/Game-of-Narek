@@ -32,7 +32,7 @@ void fragment(){
 	// Corrosion grows around lower seams and wheel lips, not random camouflage.
 	float axle_gap=min(abs(p.z-1.39),abs(p.z+1.39));
 	float arch_radius=length(vec2(axle_gap,p.y-0.348));
-	float arch_edge=(1.0-smoothstep(0.009,0.050,abs(arch_radius-0.446)))*smoothstep(0.78,0.92,abs(p.x));
+	float arch_edge=(1.0-smoothstep(0.009,0.050,abs(arch_radius-0.425)))*smoothstep(0.78,0.92,abs(p.x));
 	float tide_height=0.37+(noise(uv*6.3)-0.5)*0.19+(noise(uv*19.0)-0.5)*0.065;
 	float sill=1.0-smoothstep(tide_height-0.065,tide_height+0.046,p.y);
 	float location=clamp(sill*0.81+arch_edge*0.65,0.0,1.0);
@@ -54,7 +54,7 @@ void fragment(){
 	float clean = step(0.5,finish_level);
 	float chip = smoothstep(0.55,0.72,noise(uv*84.0))*oxide;
 	float road_dirt=(1.0-smoothstep(0.20,0.57,p.y))*noise(uv*11.0)*(1.0-clean)*0.28;
-	vec3 pigment=enamel.rgb*mix(0.89+0.12*v,0.97+0.035*grain,clean);
+	vec3 pigment=enamel.rgb*mix(0.89+0.12*v,0.97+0.035*grain,clean)*(1.0-0.13*polished);
 	iron=mix(iron,vec3(0.14,0.052,0.019),chip);
 	ALBEDO=mix(mix(pigment,iron,oxide),vec3(0.28,0.27,0.23)*grain,scratch);
 	ALBEDO=mix(ALBEDO,vec3(0.073,0.051,0.036),road_dirt);
@@ -77,7 +77,7 @@ void fragment(){
 	CLEARCOAT_ROUGHNESS=0.42-clean*0.21-polished*0.065;
 	vec3 dir=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,normalize(NORMAL));
 	float fres=pow(1.0-clamp(abs(dot(NORMAL,VIEW)),0.0,1.0),4.0);
-	float coat=(1.0-oxide)*(1.0-scratch)*(0.07+0.12*clean+0.14*polished)*(1.0-road_dirt);
+	float coat=(1.0-oxide)*(1.0-scratch)*(0.07+0.10*clean+0.11*polished)*(1.0-road_dirt);
 	if(indoor) {
 		// Two broad softbox reflections are aligned across the actual curved
 		// panels, not painted metallic stripes. Direct garage lights remain PBR.

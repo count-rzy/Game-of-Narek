@@ -11,7 +11,7 @@ static func rim(kind: int, s: float) -> ArrayMesh:
 	var axis := Vector3.RIGHT*s
 	var spokes := 6 if kind==1 else 10
 	var alloy := Color("df974e") if kind==1 else Color("e4eff6")
-	var r := 0.209 if kind==1 else 0.224
+	var r := 0.237 if kind==1 else 0.251
 	var hub := axis*0.159
 	m.cylinder(axis*0.138,axis,0.012,r,r,DARK,36)
 	Coach.ring(m,hub,axis,r-0.017,r,0.008,alloy,44)
@@ -111,7 +111,7 @@ static func _splitter(m: RefCounted,track: bool) -> void:
 	for i in 19:
 		var x := lerpf(-extent,extent,i/18.0)
 		var wrap := smoothstep(0.40,extent,absf(x))
-		var nose := (-2.332 if track else -2.298)+0.154*wrap
+		var nose := (-2.355 if track else -2.326)+0.154*wrap
 		var back := -2.095+0.052*wrap
 		var bottom := (0.231 if track else 0.248)+0.044*wrap
 		rows.append(PackedVector3Array([
@@ -132,7 +132,7 @@ static func _diffuser(m: RefCounted) -> void:
 		var x := lerpf(-0.497,0.497,i/12.0)
 		var wrap := smoothstep(0.30,0.497,absf(x))
 		var exit_z := 2.232-0.060*wrap
-		var exit_y := 0.308+0.018*wrap
+		var exit_y := 0.277+0.018*wrap
 		var entry_y := 0.212+0.023*wrap
 		rows.append(PackedVector3Array([
 			Vector3(x,entry_y+0.024,1.77),
@@ -149,7 +149,7 @@ static func _diffuser(m: RefCounted) -> void:
 		for i in 8:
 			var t := float(i)/7.0
 			var z := lerpf(1.86,2.211,t)-0.033*smoothstep(0.30,0.345,absf(x))*t
-			var y := lerpf(0.229,0.294,t)
+			var y := lerpf(0.229,0.264,t)
 			var h := 0.009+0.043*sin(pow(t,0.78)*PI*0.5)
 			var w := 0.007+0.003*sin(PI*t)
 			var side := x+signf(x)*0.012*t
@@ -189,18 +189,18 @@ static func _wing(m: RefCounted) -> void:
 		var x := lerpf(-0.807,0.807,i/20.0)
 		var tip := smoothstep(0.50,0.807,absf(x))
 		var z := 1.922+0.065*tip
-		var y := 1.156+0.043*tip
+		var y := 1.129+0.043*tip
 		var chord := 1.0-0.10*tip
 		rows.append(PackedVector3Array([
 			Vector3(x,y-0.009,z-0.143*chord),
 			Vector3(x,y+0.011,z-0.143*chord),
-			Vector3(x,y+0.030,z-0.108*chord),
-			Vector3(x,y+0.032,z-0.044*chord),
-			Vector3(x,y+0.024,z+0.046*chord),
+			Vector3(x,y+0.038,z-0.108*chord),
+			Vector3(x,y+0.043,z-0.044*chord),
+			Vector3(x,y+0.032,z+0.046*chord),
 			Vector3(x,y+0.011,z+0.113*chord),
 			Vector3(x,y+0.003,z+0.115*chord),
 			Vector3(x,y-0.019,z+0.019*chord),
-			Vector3(x,y-0.023,z-0.072*chord),
+			Vector3(x,y-0.030,z-0.072*chord),
 			Vector3(x,y-0.019,z-0.122*chord)]))
 	_loft(m,rows,SATIN)
 	for side: float in [-1,1]:
@@ -209,7 +209,7 @@ static func _wing(m: RefCounted) -> void:
 		for i in 6:
 			var t := float(i)/5.0
 			var z := lerpf(1.853,1.957,t)
-			var y := lerpf(Body.deck_y(1.853,x)-0.009,1.151,t)
+			var y := lerpf(Body.deck_y(1.853,x)-0.009,1.122,t)
 			var width := lerpf(0.029,0.018,smoothstep(0.0,0.5,t))
 			var depth := 0.040+0.015*pow(2.0*t-1.0,2.0)
 			var xx := x+side*0.025*t
@@ -223,9 +223,9 @@ static func _wing(m: RefCounted) -> void:
 		var ends: Array[PackedVector3Array]=[]
 		for xx: float in [0.798,0.817]:
 			ends.append(PackedVector3Array([
-				Vector3(side*xx,1.125,1.875),Vector3(side*xx,1.222,1.860),
-				Vector3(side*xx,1.250,1.909),Vector3(side*xx,1.237,2.075),
-				Vector3(side*xx,1.219,2.101),Vector3(side*xx,1.147,2.062)]))
+				Vector3(side*xx,1.093,1.875),Vector3(side*xx,1.190,1.860),
+				Vector3(side*xx,1.222,1.909),Vector3(side*xx,1.211,2.075),
+				Vector3(side*xx,1.188,2.101),Vector3(side*xx,1.115,2.062)]))
 		_loft(m,ends,EDGE_LIP)
 
 
