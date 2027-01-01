@@ -3,6 +3,8 @@ render_mode cull_disabled, unshaded, depth_prepass_alpha;
 #include "reflect.gdshaderinc"
 #include "photo_reflect.gdshaderinc"
 uniform bool premium=false;
+uniform float wetness=0.0;
+uniform float weather_cloud=0.0;
 uniform sampler2D pines : source_color, filter_linear_mipmap, repeat_enable;
 uniform float travel;
 uniform bool indoor = false;
@@ -42,6 +44,16 @@ void fragment() {
 		reflected=mix(reflected,daylight,0.18+0.21*sweep);
 		ALPHA+=rear*(0.06+0.12*sky_strip);
 		ALBEDO=vec3(0.025,0.041,0.052)+reflected*(0.25+0.52*fresnel)+daylight*sky_strip*0.34;
+		if(!indoor) {
+			vec2 grid=vec2(panel.x+panel.z*0.54,panel.y+panel.z*0.29)*vec2(34.0,45.0);
+			vec2 cell=floor(grid);
+			float bead_seed=fract(sin(dot(cell,vec2(41.47,91.83)))*17455.26);
+			vec2 g=(fract(grid)-vec2(0.18+0.64*bead_seed,0.52))*vec2(1.0,0.58);
+			float bead=(1.0-smoothstep(0.06,0.15,length(g)))*step(0.48,bead_seed)*wetness;
+			ALBEDO=mix(ALBEDO,vec3(0.09,0.13,0.17)+reflected*0.21,weather_cloud*0.32);
+			ALBEDO+=vec3(0.23,0.31,0.36)*bead*0.28;
+			ALPHA=min(0.93,ALPHA+wetness*0.055+bead*0.10);
+		}
 	} else if (indoor) {
 		float strip = smoothstep(0.95,1.0,cos(ray.x*14.0+ray.z*5.0+panel.z));
 		ALBEDO = vec3(0.012,0.028,0.044)*(1.0+h)+vec3(0.135,0.181,0.215)*strip;

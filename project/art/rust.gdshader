@@ -6,6 +6,8 @@ render_mode cull_disabled;
 uniform vec4 enamel : source_color = vec4(0.749,0.357,0.165,1.0);
 uniform float finish_level = 0.0;
 uniform bool indoor = false;
+uniform float wetness = 0.0;
+uniform float weather_cloud = 0.0;
 uniform sampler2D forest : source_color,filter_linear_mipmap,repeat_enable;
 uniform float travel;
 uniform sampler2D corrosion : filter_linear_mipmap,repeat_enable;
@@ -78,6 +80,16 @@ void fragment(){
 	vec3 dir=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,normalize(NORMAL));
 	float fres=pow(1.0-clamp(abs(dot(NORMAL,VIEW)),0.0,1.0),4.0);
 	float coat=(1.0-oxide)*(1.0-scratch)*(0.07+0.12*clean+0.14*polished)*(1.0-road_dirt);
+	float moisture=indoor?0.0:wetness;
+	float droplets=smoothstep(0.43,0.72,noise(vec2(uv.x*32.0,uv.y*69.0)));
+	float film=moisture*(0.66+0.34*droplets)*(1.0-oxide);
+	// Wet enamel darkens and develops a thin optical water film; oxidized
+	// iron remains rough. This does not purchase the permanent clear coat.
+	ALBEDO*=1.0-moisture*(0.12+0.17*oxide);
+	ROUGHNESS=mix(ROUGHNESS,max(0.20,ROUGHNESS*0.68),film*0.72);
+	SPECULAR=mix(SPECULAR,0.57,film*0.55);
+	CLEARCOAT=min(0.65,CLEARCOAT+0.10*film);
+	coat+=0.18*film;
 	if(indoor) {
 		// Two broad softbox reflections are aligned across the actual curved
 		// panels, not painted metallic stripes. Direct garage lights remain PBR.
@@ -92,6 +104,7 @@ void fragment(){
 			float trees=texture(forest,st,1.8).a*smoothstep(0.08,0.55,abs(dir.x));
 			scene=mix(scene,vec3(0.034,0.055,0.034),trees*0.78);
 		}
+		scene=mix(scene,vec3(0.32,0.39,0.45)*(0.52+0.48*smoothstep(-0.12,0.6,dir.y)),weather_cloud*0.64);
 		EMISSION=scene*coat*(0.16+0.70*fres);
 	}
 }

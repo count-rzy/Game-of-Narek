@@ -46,6 +46,8 @@ jobs:
           godot --headless --path project --script ../qa/scenic_test.gd 2>&1 | tee build/scenic.log
           godot --headless --path project --script ../qa/road_surface_test.gd 2>&1 | tee build/road-surface.log
           godot --headless --path project --script ../qa/suspension_test.gd 2>&1 | tee build/suspension.log
+          godot --headless --path project --script ../qa/weather_visual_test.gd 2>&1 | tee build/weather-visual.log
+          godot --headless --path project --script ../qa/weather_test.gd 2>&1 | tee build/weather.log
           grep -q DRIVE_TEST_OK build/test.log
           grep -q ROUTES_TEST_OK build/routes.log
           grep -q ECONOMY_COLLISIONS_OK build/test.log
@@ -58,7 +60,9 @@ jobs:
           grep -q SCENIC_TEST_OK build/scenic.log
           grep -q ROAD_SURFACE_TEST_OK build/road-surface.log
           grep -q SUSPENSION_TEST_OK build/suspension.log
-          if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{import,test,routes,garage,audio,crash,pbr,hud,difficulty,scenic,road-surface,suspension}.log; then exit 1; fi
+          grep -q WEATHER_VISUAL_TEST_OK build/weather-visual.log
+          grep -q WEATHER_TEST_OK build/weather.log
+          if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{import,test,routes,garage,audio,crash,pbr,hud,difficulty,scenic,road-surface,suspension,weather-visual,weather}.log; then exit 1; fi
       - name: Export and verify debug APK
         env:
           DEBUG_STORE: ${{ secrets.NAREK_ANDROID_DEBUG_KEYSTORE }}

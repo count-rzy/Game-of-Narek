@@ -3,6 +3,7 @@ extends RefCounted
 const Profile = preload("../world/profile.gd")
 const Catalog = preload("../garage/catalog.gd")
 const Suspension = preload("suspension.gd")
+const WeatherState = preload("weather_state.gd")
 const MAX_SPEED := 52.0
 const HALF_CAR := 1.03
 const SHIFTS := [0.0, 11.8, 21.7, 32.2, 42.8, 54.0]
@@ -12,6 +13,7 @@ const BRAKE_FORCE := 10.9
 
 var path: Profile
 var suspension: Suspension
+var weather: WeatherState
 var x := 2.4
 var distance := 0.0
 var speed := 0.0
@@ -51,6 +53,7 @@ var speed_limit := MAX_SPEED
 func _init(route := Profile.ALPINE) -> void:
 	path = Profile.new(route)
 	suspension = Suspension.new(route)
+	weather = WeatherState.new(route)
 	if route==Profile.JAPAN:
 		x = -path.lane
 
@@ -88,7 +91,7 @@ func _powertrain(dt: float, gas: bool, brake: bool) -> void:
 	elif shift_time>0.0:
 		drive *= 0.18
 	var drag := 0.37+0.00105*speed*speed+0.7*(1.0-throttle)
-	var stopping := brake_pressure*BRAKE_FORCE*brake_gain*(1.0-0.24*shoulder)
+	var stopping := brake_pressure*BRAKE_FORCE*brake_gain*(1.0-0.24*shoulder)*weather.brake_scale()
 	if path.route==Profile.WINTER:
 		stopping *= 0.76
 	var gravel := shoulder*(0.8+0.21*speed)
@@ -96,6 +99,7 @@ func _powertrain(dt: float, gas: bool, brake: bool) -> void:
 
 
 func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
+	weather.advance(dt,distance,speed)
 	var t := path.locate(distance)
 	grade = Profile.slope(path.rise,t)
 	var slope := Profile.slope(path.bend,t)
@@ -115,7 +119,7 @@ func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
 	heading = lerpf(heading,target,1.0-exp(-dt*(12.0-3.4*ratio)))
 	# Reserve part of the tyre grip for braking. The chassis can point into a
 	# corner before the velocity vector catches up, especially on gravel.
-	var grip := GRIP*tire_gain*(1.0-0.45*shoulder)*(1.0-0.29*brake_pressure)*(1.0-0.21*damage)
+	var grip := GRIP*tire_gain*(1.0-0.45*shoulder)*(1.0-0.29*brake_pressure)*(1.0-0.21*damage)*weather.grip_scale()
 	if path.route==Profile.WINTER:
 		grip *= 0.78
 	lateral = move_toward(lateral,-sin(heading)*speed,grip*dt)

@@ -289,3 +289,9 @@ func damage(left: int, right: int) -> void:
 		wear = level
 		for material in [chrome,brake,rust]:
 			material.set_shader_parameter("wear",wear)
+
+
+func set_weather(wetness: float,cloud: float) -> void:
+	for material in [rust,glass]:
+		material.set_shader_parameter("wetness",clampf(wetness,0.0,1.0))
+		material.set_shader_parameter("weather_cloud",clampf(cloud,0.0,1.0))

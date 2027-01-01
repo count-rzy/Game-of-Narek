@@ -4,6 +4,7 @@ signal toggle_pause
 signal finish
 signal garage
 signal fix_car
+signal cycle_rain_quality
 
 const Ledger = preload("../economy/ledger.gd")
 const Profile = preload("../world/profile.gd")
@@ -28,6 +29,7 @@ var fingers := {}
 var buttons := {}
 var state
 var paused := false
+var rain_quality := 1
 var crash_progress := -1.0
 var safe := Rect2()
 var summary_origin := Vector2.ZERO
@@ -76,6 +78,7 @@ func _configure_layout(area: Rect2) -> void:
 		"gas":Rect2(r-121,bottom-154,121,154),
 		"pause":Rect2(r-63,top,63,63),
 		"end":Rect2(r-138,top,63,63),
+		"rain_quality":Rect2(r-minf(228.0,area.size.x*0.40),top,minf(228.0,area.size.x*0.40),56),
 		"continue":_summary_area(Vector2(24,430),Vector2(354,60)),
 		"repair":_summary_area(Vector2(24,360),Vector2(354,54)),
 		"finish":_summary_area(Vector2(24,500),Vector2(354,48))
@@ -164,7 +167,9 @@ func _contact(index: int, p: Vector2, down: bool, initial: bool) -> void:
 		return
 	if initial:
 		if paused:
-			if buttons["continue"].has_point(p):
+			if buttons.rain_quality.has_point(p):
+				cycle_rain_quality.emit()
+			elif buttons["continue"].has_point(p):
 				toggle_pause.emit()
 			elif buttons.repair.has_point(p):
 				fix_car.emit()
@@ -323,6 +328,22 @@ func _trip(o: Vector2) -> void:
 	draw_line(pos+Vector2(125,10),pos+Vector2(125,42),EDGE,1,true)
 
 
+func _weather_chip() -> void:
+	if state.weather==null: return
+	var right: float=buttons.end.position.x-12.0
+	var available:=right-(safe.get_center().x+138.0)
+	if available<104.0: return
+	var width:=minf(164.0,available)
+	var pos:=Vector2(right-width,safe.position.y+24)
+	var tint:=Color("b4d5ed") if state.weather.rain>0.075 or state.path.route==Profile.WINTER else SOFT
+	_plate(Rect2(pos,Vector2(width,42)),DASH,EDGE,8)
+	_text(pos+Vector2(width*0.5,18),state.weather.label(),15,tint,true,true)
+	var line:=Rect2(pos+Vector2(12,29),Vector2(width-24,3))
+	draw_rect(line,Color(0.68,0.78,0.85,0.22))
+	var fill:=line
+	fill.size.x*=state.weather.road_wetness
+	draw_rect(fill,Color("82bde9"))
+
 func _action_icon(key: String) -> void:
 	var r: Rect2 = buttons[key]
 	var cp := r.get_center()
@@ -353,6 +374,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO,size),red)
 	_wallet(origin)
 	_trip(origin)
+	_weather_chip()
 	for key in ["left","right","brake","gas"]:
 		_control_face(key)
 	_tachometer()
@@ -458,6 +480,11 @@ func _summary() -> void:
 	_menu_button("continue","Новый заезд" if results else "Продолжить",AMBER,Color("1b2024"))
 	_menu_button("finish","В гараж" if results else "Завершить заезд",Color("16242e"),WHITE)
 	draw_set_transform(Vector2.ZERO)
+	# The existing summary actions retain their original touch targets.
+	var effects: Rect2=buttons.rain_quality
+	_plate(effects,DASH,EDGE,9)
+	_text(effects.get_center()+Vector2(0,-6),"ЭФФЕКТЫ ДОЖДЯ",12,MUTED,true,true)
+	_text(effects.get_center()+Vector2(0,14),["Выкл.","Низкие","Полные"][rain_quality],19,WHITE,true,true)
 
 
 func _menu_button(action: String, caption: String, bg: Color, fg: Color) -> void:

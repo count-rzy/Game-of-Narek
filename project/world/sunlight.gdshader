@@ -3,6 +3,7 @@ render_mode unshaded, fog_disabled, cull_disabled, depth_draw_never, depth_test_
 
 uniform vec3 sun_direction;
 uniform bool winter;
+uniform float overcast=0.0;
 uniform sampler2D depths : hint_depth_texture, filter_nearest, repeat_disable;
 varying vec2 light_uv;
 
@@ -38,5 +39,5 @@ void fragment() {
 	float opacity = haze+streak+vignette;
 	vec3 tint = winter ? vec3(1.18,0.82,0.54) : vec3(1.4,0.62,0.13);
 	ALBEDO = (tint*(haze+streak)+vec3(0.006,0.008,0.018)*vignette)/max(opacity,0.001);
-	ALPHA = opacity;
+	ALPHA = opacity*(1.0-0.87*overcast);
 }
