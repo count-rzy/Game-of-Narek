@@ -44,6 +44,17 @@ void fragment() {
 		vec3 horizon=route==2?vec3(0.61,0.32,0.16):(route==1?vec3(0.37,0.48,0.60):vec3(0.36,0.43,0.38));
 		EMISSION=horizon*metal*(0.07+0.12*rim)*(1.0-bent);
 	}
+	// Only the player's actual wheel-well liner and chassis undercoat are
+	// tagged with this vertex alpha. Surface remains opaque; do not shade
+	// these dark cavity parts like stainless trim. All optics stay separate.
+	if(premium_trim && !lamps && COLOR.a<0.50) {
+		ALBEDO=vec3(0.005,0.007,0.009);
+		ROUGHNESS=0.97;
+		METALLIC=0.0;
+		SPECULAR=0.06;
+		AO=0.52;
+		EMISSION=vec3(0.0);
+	}
 	if(lamps) {
 		ALBEDO *= 1.0-0.95*bent;
 		float ring = abs(length(vec2(abs(abs(local.x)-0.567)-0.135,local.y-0.712))-0.081);

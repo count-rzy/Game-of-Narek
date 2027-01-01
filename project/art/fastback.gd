@@ -18,7 +18,7 @@ const TOP_ROWS := 12
 const ARCH_RADIUS := 0.432
 const ARCH_BLEND := 0.500
 const ARCH_LENGTH := 0.457
-const LINER := Color("0b0d0f")
+const LINER := Color(0.041,0.048,0.056,0.42) # dedicated unlit-in-shadow rubberized undercoat role
 
 static func profile(z: float) -> Vector3:
 	for i in range(1,PROFILE.size()):
@@ -192,7 +192,7 @@ static func bodywork(body: RefCounted,trim: RefCounted,color: Color) -> void:
 		Coach.panel(trim,filler+Vector3.RIGHT*side*0.005,Vector2(0.125,0.107),0.019,0.009,BLACK,side)
 		Coach.panel(body,filler+Vector3.RIGHT*side*0.011,Vector2(0.112,0.094),0.015,0.004,color,side)
 	_end_cap(body,-2.28,color);_end_cap(body,2.20,color)
-	trim.box(Vector3(0,0.265,0),Vector3(1.42,0.12,3.86),BLACK)
+	trim.box(Vector3(0,0.265,0),Vector3(1.42,0.12,3.86),LINER)
 
 static func _surface(m: RefCounted,metal: RefCounted,rows: Array,tint: Color,columns: int,mold: bool) -> void:
 	var prev:=PackedVector3Array()
@@ -312,7 +312,7 @@ static func _ellipsoid(m: RefCounted,p: Vector3,r: Vector3,c: Color,steps: int=1
 
 static func interior(m: RefCounted) -> void:
 	var leather:=Color("25282a");var seam:=Color("4b4840");var trim:=Color("858179")
-	m.box(Vector3(0,0.43,0.14),Vector3(1.36,0.14,1.86),BLACK)
+	m.box(Vector3(0,0.43,0.14),Vector3(1.36,0.14,1.86),LINER)
 	for side: float in [-1,1]:
 		var x:=side*0.34
 		m.box(Vector3(side*0.752,0.685,0.10),Vector3(0.027,0.31,1.63),leather)
