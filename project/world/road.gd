@@ -328,6 +328,14 @@ func _template(variant: int) -> Array:
 			var x := Vector3.RIGHT*side
 			if not snow:
 				terrain.face(a+x*5.6-Vector3.UP*0.05,a+x*82-Vector3.UP*0.05,b+x*82-Vector3.UP*0.05,b+x*5.6-Vector3.UP*0.05,verge)
+			if not snow and d%8==0:
+				# Angular gravel at the outer shoulder, bounded and deterministic.
+				for j in 3:
+					var z := a.z-0.4-j*1.13
+					var offset := 6.28+0.39*j+0.16*sin(float(d+variant))
+					var at := Vector3(side*offset,-0.025,z)
+					var size := 0.09+0.045*j
+					deco.cylinder(at+Vector3.UP*size*0.2,Vector3.UP,size*0.68,size,size*0.54,Color("80766b",0.85),5)
 			if not snow and d%10==0:
 				var post := a+x*6.12
 				deco.box(post+Vector3.UP*0.48,Vector3(0.14,0.96,0.14),LINE)
@@ -396,6 +404,12 @@ func _street(m: RefCounted, terrain: RefCounted, a: Vector3, b: Vector3, d: int)
 		m.face(a+curb,b+curb,b+curb+lift,a+curb+lift,Color("9b8b83"))
 		m.face(a+curb+lift,a+outer+lift,b+outer+lift,b+curb+lift,Color("a19691"))
 		m.face(a+outer+lift,b+outer+lift,b+outer-lift,a+outer-lift,Color("74665f"))
+		if d%10==0:
+			# Drain grate is flush with the sidewalk; all slot geometry is batched.
+			var drain := a + Vector3(side*3.85,0.155,-0.85)
+			m.box(drain,Vector3(0.38,0.025,0.77),Color("48434a",0.85))
+			for j in 6:
+				m.box(drain+Vector3(0,0.015,-0.29+j*0.115),Vector3(0.31,0.012,0.035),Color("211f25"))
 		var x := Vector3.RIGHT*side
 		var low := Vector3.DOWN*0.05
 		terrain.face(a+outer+low,a+x*82+low,b+x*82+low,b+outer+low,Color(0.4,0.55,0.24,0.5))

@@ -38,14 +38,25 @@ static func ring(m: RefCounted, p: Vector3, axis: Vector3, inner: float, outer: 
 
 static func wheel(m: RefCounted, side: float, detailed: bool, stock := true) -> void:
 	var axis := Vector3.RIGHT*side
-	var steps := 40 if detailed else 20
+	var steps := 64 if detailed else 20
 	var radius := 0.347
 	var width := 0.131
-	m.cylinder(Vector3.ZERO,axis,0.195,radius,radius,RUBBER,steps,false)
+	var rubber := Color("16171b",0.5)
+	m.cylinder(Vector3.ZERO,axis,0.166,radius,radius,rubber,steps,false)
 	for s in [-1.0,1.0]:
 		var dir := axis*float(s)
-		ring(m,dir*width,dir,0.31,radius,-0.0335,Color("212327"),steps)
-		ring(m,dir*width,dir,0.222,0.31,0,Color("25272b"),steps)
+		ring(m,dir*0.109,dir,0.331,radius,-0.026,Color("212327",0.5),steps)
+		ring(m,dir*width,dir,0.304,0.331,-0.022,Color("25272b",0.5),steps)
+		ring(m,dir*width,dir,0.222,0.304,0,Color("25272b",0.5),steps)
+	if detailed:
+		# Chevron tread has a recessed-looking charcoal valley, on stock and alloys.
+		for i in 64:
+			var v := Vector3.UP.rotated(axis,TAU*i/64.0)
+			for s: float in [-1.0,1.0]:
+				var a := v*0.347+axis*(s*0.015)
+				var b := v.rotated(axis,0.062)*0.347+axis*(s*0.076)
+				m.beam(a,b,0.011,0.007,Color("35373a",0.5))
+		ring(m,axis*0.132,axis,0.276,0.282,0.002,Color("353637",0.5),steps)
 	var rim := axis*(width+0.005)
 	m.cylinder(axis*0.104,axis,0.032,0.225,0.225,SEAM,steps)
 	if not stock:
@@ -68,13 +79,7 @@ static func wheel(m: RefCounted, side: float, detailed: bool, stock := true) -> 
 	for i in 5:
 		var v := Vector3.UP.rotated(axis,TAU*i/5.0)
 		m.cylinder(rim+axis*0.017+v*0.066,axis,0.014,0.012,0.011,EDGE,6)
-	ring(m,axis*0.133,axis,0.274,0.279,0.002,Color("353637"),steps)
-	for i in 52:
-		var v := Vector3.UP.rotated(axis,TAU*i/52.0)
-		for s: float in [-1.0,1.0]:
-			var p := v*0.347+axis*(s*0.021)
-			var q := v.rotated(axis,0.05)*0.346+axis*(s*0.094)
-			m.beam(p,q,0.012,0.012,Color("232529"))
+
 
 
 static func _section(stations: Array, z: float) -> Vector3:

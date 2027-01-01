@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1]
+    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075]
   workflow_dispatch:
 
 permissions:
@@ -40,13 +40,15 @@ jobs:
           godot --headless --path project --script ../qa/garage_test.gd 2>&1 | tee build/garage.log
           godot --headless --path project --script ../qa/audio_test.gd 2>&1 | tee build/audio.log
           godot --headless --path project --script ../qa/crash_test.gd 2>&1 | tee build/crash.log
+          godot --headless --path project --script ../qa/pbr_test.gd 2>&1 | tee build/pbr.log
           grep -q DRIVE_TEST_OK build/test.log
           grep -q ROUTES_TEST_OK build/routes.log
           grep -q ECONOMY_COLLISIONS_OK build/test.log
           grep -q GARAGE_TEST_OK build/garage.log
           grep -q AUDIO_TEST_OK build/audio.log
           grep -q CRASH_TEST_OK build/crash.log
-          if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{import,test,routes,garage,audio,crash}.log; then exit 1; fi
+          grep -q PBR_TEST_OK build/pbr.log
+          if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{import,test,routes,garage,audio,crash,pbr}.log; then exit 1; fi
       - name: Export and verify debug APK
         env:
           DEBUG_STORE: ${{ secrets.NAREK_ANDROID_DEBUG_KEYSTORE }}

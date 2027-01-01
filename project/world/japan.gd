@@ -266,6 +266,13 @@ func _roof(m: RefCounted, base: Vector3, half_depth: float, w: float, plaster: C
 		m.face(ridge-span,bend-span,bend+span,ridge+span,TILE)
 		m.face(bend-span,eave-span,eave+span,bend+span,TILE)
 		m.box(eave,Vector3(0.16,0.21,span.z*2),INK)
+		# Individual rounded kawara ends catch the grazing sunset light.
+		var count := maxi(5,roundi(span.z*2.0/0.48))
+		for j in count:
+			var tip := eave + Vector3.BACK*(-span.z+(j+0.5)*span.z*2.0/count)
+			m.cylinder(tip+Vector3.UP*0.055,Vector3.RIGHT*k,0.23,0.085,0.077,TILE,8,false)
+		# Weathered gutter and bracket geometry stay within the eave footprint.
+		m.beam(eave-Vector3.UP*0.12-span,eave-Vector3.UP*0.12+span,0.11,0.09,TIMBER)
 		for z: Vector3 in [span,-span]:
 			m.beam(ridge+z,bend+z,0.13,0.15,INK)
 			m.beam(bend+z,eave+z,0.13,0.15,INK)

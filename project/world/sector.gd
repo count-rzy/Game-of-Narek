@@ -37,6 +37,9 @@ func _init(track := Profile.ALPINE, noise_map: Texture2D = null) -> void:
 	ground.set_shader_parameter("noise_map",noise_map)
 	vegetation.set_shader_parameter("winter",route==Profile.WINTER)
 	forest_floor.set_shader_parameter("winter",route==Profile.WINTER)
+	for material in [paint, ground, forest_floor]:
+		material.set_shader_parameter("surface_color",preload("../art/terrain/surface_color.jpg"))
+		material.set_shader_parameter("surface_pbr",preload("../art/terrain/surface_pbr.png"))
 	materials = [ground,paint,forest_floor,vegetation]
 	var finishes := [ground,paint,forest_floor,vegetation,vegetation]
 	if route==Profile.JAPAN:

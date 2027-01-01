@@ -60,6 +60,28 @@ static func paint(rough := 0.9, metal := 0.0) -> StandardMaterial3D:
 	return mat
 
 
+# Smooth only coplanar/adjacent loft faces; preserve hard creases, seams and
+# unrelated panels. Called solely for the player body at construction.
+func smooth_normals(limit := 0.86) -> void:
+	var groups := {}
+	for i in verts.size():
+		var p := Vector3i(roundi(verts[i].x*10000),roundi(verts[i].y*10000),roundi(verts[i].z*10000))
+		if not groups.has(p):
+			groups[p] = PackedInt32Array()
+		var ids: PackedInt32Array = groups[p]
+		ids.append(i)
+		groups[p] = ids
+	var original := normals.duplicate()
+	for ids: PackedInt32Array in groups.values():
+		for i in ids:
+			var n := Vector3.ZERO
+			for j in ids:
+				if original[i].dot(original[j]) >= limit:
+					n += original[j]
+			if n.length_squared()>0.0001:
+				normals[i] = n.normalized()
+
+
 func to_mesh() -> ArrayMesh:
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)

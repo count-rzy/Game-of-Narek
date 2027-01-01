@@ -34,6 +34,7 @@ static func rim(kind: int, s: float) -> ArrayMesh:
 	for j in 5:
 		var v := Vector3.UP.rotated(axis,TAU*j/5.0)
 		m.cylinder(hub+axis*0.013+v*0.044,axis,0.013,0.008,0.008,Coach.EDGE,6)
+	m.smooth_normals(0.88)
 	return m.to_mesh()
 
 

@@ -16,6 +16,7 @@ var shell := Node3D.new()
 var wheels: Array[Node3D] = []
 var brake := ShaderMaterial.new()
 var chrome := ShaderMaterial.new()
+var wheel_finish := ShaderMaterial.new()
 var rust := ShaderMaterial.new()
 var glass := ShaderMaterial.new()
 var wear := Vector2(-1,-1)
@@ -33,6 +34,7 @@ func _ready() -> void:
 	var detail := MeshBatch.new()
 	var windows := MeshBatch.new()
 	var lights := MeshBatch.new()
+	wheel_finish.shader = preload("wheel.gdshader")
 	var axle := [-1.39,1.39]
 	Coach.lower_shell(body,detail,[
 		Vector3(0.795,0.778,-2.28),Vector3(0.879,0.824,-2.22),
@@ -92,6 +94,8 @@ func _ready() -> void:
 		body.beam(Vector3(s*0.402,0.928,-1.013),Vector3(s*0.36,0.862,-2.092),0.055,0.025,ENAMEL)
 	_tail(body,detail,lights)
 	_nose(body,detail)
+	# More convincing rolled body surfaces, with hard panel and bumper edges.
+	body.smooth_normals(0.84)
 	glass.shader = preload("glass.gdshader")
 	glass.set_shader_parameter("pines",preload("terrain/conifers.png"))
 	rust.shader = preload("rust.gdshader")
@@ -124,6 +128,12 @@ func _tail(body: RefCounted, m: RefCounted, lights: RefCounted) -> void:
 	Coach.panel(m,Vector3(0,0.69,2.214),Vector2(0.586,0.204),0.048,0.013,BLACK)
 	Coach.plate(shell,m,Vector3(0,0.689,2.23),"N A R E K")
 	m.box(Vector3(0,0.798,2.234),Vector3(0.25,0.024,0.063),CHROME)
+	# Tail panel fasteners, folded rear lip and stamped horizontal seams.
+	for side: float in [-1,1]:
+		for x: float in [0.31,0.81]:
+			m.cylinder(Vector3(side*x,0.831,2.219),Vector3.BACK,0.011,0.008,0.008,HUB,8)
+		m.beam(Vector3(side*0.15,0.934,2.06),Vector3(side*0.64,0.952,1.90),0.009,0.009,BLACK)
+		m.box(Vector3(side*0.76,0.566,2.232),Vector3(0.112,0.018,0.013),TRIM)
 	# Folded steel bumper, rubber strip and inset reflectors.
 	Coach.panel(m,Vector3(0,0.451,2.142),Vector2(1.863,0.156),0.068,0.118,CHROME)
 	Coach.panel(m,Vector3(0,0.447,2.26),Vector2(1.84,0.071),0.031,0.021,RUBBER)
@@ -161,6 +171,10 @@ func _nose(body: RefCounted, m: RefCounted) -> void:
 		for x: float in [0.558,0.739]:
 			Coach.lamps(m,m,Vector3(s*x,0.621,-2.302),Vector3.FORWARD,0.081,false)
 		m.box(Vector3(s*0.681,0.443,-2.293),Vector3(0.252,0.056,0.026),Color("f79723"))
+		# Inset vents and bumper fasteners, not stick-on trim.
+		for i in 5:
+			m.box(Vector3(s*(0.17+i*0.046),0.532,-2.308),Vector3(0.016,0.122,0.018),HUB)
+		m.cylinder(Vector3(s*0.72,0.374,-2.35),Vector3.FORWARD,0.012,0.012,0.012,EDGE,8)
 
 
 func _make_wheel(centre: Vector3, s: float) -> void:
@@ -170,7 +184,8 @@ func _make_wheel(centre: Vector3, s: float) -> void:
 	wheel.position = centre
 	var mesh := MeshBatch.new()
 	Coach.wheel(mesh,s,true)
-	var rim := mesh.bake(wheel,"Wheel",MeshBatch.paint(0.65,0.16))
+	mesh.smooth_normals(0.88)
+	var rim := mesh.bake(wheel,"Wheel",wheel_finish)
 	rims[Vector2i(0,int(s))] = rim.mesh
 
 
@@ -190,8 +205,7 @@ func equip(fit: Dictionary, stage: int, indoor: bool) -> void:
 			rims[key] = Parts.rim(kind,side)
 		var mesh := wheel.get_child(0) as MeshInstance3D
 		mesh.mesh = rims[key]
-		mesh.material_override.roughness = 0.65 if kind==0 else 0.28
-		mesh.material_override.metallic = 0.16 if kind==0 else 0.43
+	wheel_finish.set_shader_parameter("restored",kind!=0)
 	var kit: int = Catalog.value(fit,"aero")
 	if kit!=0 and not kits.has(kit):
 		kits[kit] = Parts.kit(kit)

@@ -1,5 +1,6 @@
 shader_type spatial;
 #include "shape.gdshaderinc"
+#include "pbr.gdshaderinc"
 uniform sampler2D aggregate : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec2 road_uv;
 uniform bool winter;
@@ -21,6 +22,9 @@ void fragment(){
 	float fade=1.0-smoothstep(7.0,42.0,length(VERTEX));
 	NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(bump.x,0.0,-bump.y)*0.38*fade);
 	ROUGHNESS = clamp(0.44+0.29*strip+0.42*stone.r,0.54,0.96);
+	vec4 road_pbr=sample_surface(road_uv*0.2,6);
+	AO=mix(1.0,road_pbr.a,0.52*fade);
+	ROUGHNESS=mix(ROUGHNESS,clamp(road_pbr.b,0.58,0.98),0.65*fade);
 	SPECULAR = 0.27;
 	if (winter) {
 		// Two sets of wheel tracks through compacted snow. UV periods divide a 100 m span.

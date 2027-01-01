@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "shape.gdshaderinc"
+#include "pbr.gdshaderinc"
 uniform sampler2D soil : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D cliff : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 local_pos;
@@ -52,5 +53,17 @@ void fragment() {
 	} else {
 		ALBEDO = tint*0.77;
 	}
-	ROUGHNESS = 0.94;
+	float fade=1.0-smoothstep(24.0,70.0,length(VERTEX));
+	vec2 uv=material<0.2 ? vec2(local_pos.z+local_pos.x*0.45,-local_pos.y+local_pos.z*0.11)*0.23 : local_pos.xz*0.25;
+	vec4 pbr=sample_surface(uv,material<0.2 ? 7 : 5);
+	AO=mix(1.0,pbr.a,0.65*fade);
+	ROUGHNESS=mix(0.92,clamp(pbr.b,0.65,0.97),0.66*fade);
+	if (!winter && material>=0.2 && material<0.7) {
+		NORMAL=surface_normal(NORMAL,VERTEX,uv,pbr.rg*2.0-1.0,0.72*fade);
+	}
+	if (winter && material>=0.2 && material<0.7) {
+		// Wind-packed snow and matte powder; subtle grains, not glitter.
+		float drift=texture(soil,local_pos.xz*0.31).r;
+		ROUGHNESS=mix(0.68,0.96,smoothstep(0.12,0.55,drift));
+	}
 }

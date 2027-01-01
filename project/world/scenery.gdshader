@@ -1,22 +1,24 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "shape.gdshaderinc"
+#include "pbr.gdshaderinc"
 uniform sampler2D aggregate : source_color, filter_linear_mipmap, repeat_enable;
-varying vec3 local;
+uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 uniform bool street;
 uniform bool winter;
-uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
+varying vec3 local;
+varying vec3 local_normal;
 
 void vertex() {
 	local = VERTEX;
+	local_normal = NORMAL;
 	shape(VERTEX, NORMAL);
-	if (!OUTPUT_IS_SRGB) {
-		COLOR.rgb = pow(COLOR.rgb, vec3(2.2));
-	}
+	if (!OUTPUT_IS_SRGB) { COLOR.rgb = pow(COLOR.rgb,vec3(2.2)); }
 }
 void fragment() {
 	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 0.91;
+	ROUGHNESS = 0.87;
+	SPECULAR = 0.29;
 	if ((street || winter) && COLOR.a<0.35) {
 		float ribs = 0.8+0.20*cos(local.y*105.0);
 		if (COLOR.a<0.15) {
@@ -27,55 +29,52 @@ void fragment() {
 			float lamp = 0.5+0.23*sin(local.y*2.43)+0.17*sin(local.z*2.9);
 			EMISSION = vec3(1.6,0.62,0.09)*lamp;
 		}
-	} else if (street && local.y>0.03) {
-		// The Japanese scenery batch packs material IDs in vertex alpha.
-		vec2 wall = vec2(local.x+local.z,local.y);
-		float grain = texture(aggregate,wall*0.86).r;
-		if (COLOR.a<0.55) {
-			float tile = cos(local.z*34.0);
-			float row = smoothstep(0.86,0.98,cos(local.y*43.0));
-			ALBEDO *= (0.91+0.20*tile-0.28*row)*(0.87+grain);
-			ROUGHNESS = 0.42+0.12*tile;
-		} else if (COLOR.a<0.82) {
-			float ripple = texture(noise_map,wall*vec2(0.87,0.052)).r;
-			float rings = sin(wall.x*151.0+13.0*ripple);
-			ALBEDO *= 0.56+0.62*ripple+0.11*rings+grain;
-			ROUGHNESS = 0.6+0.18*ripple;
-		} else if (COLOR.a<0.88) {
-			vec2 stone = wall*vec2(1.14,3.8);
-			stone.x += 0.5*mod(floor(stone.y),2.0);
-			vec2 edge = abs(fract(stone)-0.5);
-			ALBEDO *= (0.70+grain*1.4)*(1.0-0.4*smoothstep(0.45,0.49,max(edge.x,edge.y)));
-		} else if (COLOR.a<0.94) {
-			ALBEDO *= 0.78+grain*1.2;
-		} else if (local.y<0.16 && abs(local.x)<5.75) {
-			vec2 slab = local.xz*vec2(1.75,1.0);
+	} else {
+		vec3 axis = abs(normalize(local_normal));
+		// Dominant planar projection avoids stretching wood grain onto end walls.
+		vec2 wall = axis.x>axis.z ? local.zy : local.xy;
+		vec2 uv = axis.y>0.62 ? local.xz : wall;
+		int kind = 2;
+		float normal_power = 0.58;
+		float contrast = 0.66;
+		float rough_min = 0.56;
+		float metal = 0.0;
+		bool rail = !street && abs(abs(local.x)-5.74)<0.16 && local.y>0.31 && local.y<0.78;
+		if (rail) {
+			kind = 4; uv=wall*vec2(0.85,2.7); metal=0.72; rough_min=0.36;
+		} else if (local.y < 0.035 && abs(local.x)<(street?3.45:5.25)) {
+			// Paint stays readable rather than becoming gravel.
+			kind=6; uv=local.xz*0.45; normal_power=0.25; contrast=0.22;
+		} else if (street && COLOR.a<0.55) {
+			kind=1; uv=local.zx*0.65; rough_min=0.55; normal_power=0.83;
+		} else if ((street || winter) && COLOR.a<0.82) {
+			kind=0; uv*=vec2(0.72,0.32); normal_power=0.87; contrast=0.97; rough_min=0.65;
+		} else if ((street || winter) && COLOR.a<0.88) {
+			kind=3; uv*=0.86; normal_power=0.94; rough_min=0.72;
+		} else if (street && local.y<0.18 && abs(local.x)<5.76) {
+			kind=3; uv=local.xz*0.9; normal_power=0.85;
+			vec2 slab=local.xz*vec2(1.72,1.02);
 			slab.y += 0.5*mod(floor(slab.x),2.0);
-			vec2 joint = abs(fract(slab)-0.5);
-			float sand = texture(aggregate,local.xz).r;
-			ALBEDO *= (0.55+sand*1.4)*(1.0-0.58*smoothstep(0.465,0.50,max(joint.x,joint.y)));
-			ALBEDO *= 1.0-0.64*smoothstep(4.7,5.76,abs(local.x));
-			ROUGHNESS = 0.48+0.37*sand;
+			vec2 seam=abs(fract(slab)-0.5);
+			ALBEDO *= 1.0-0.36*smoothstep(0.46,0.5,max(seam.x,seam.y));
+		} else if (winter && COLOR.a>0.95 && COLOR.r>0.62 && COLOR.b>0.61) {
+			kind=2; uv*=1.3; normal_power=0.24; contrast=0.32; rough_min=0.84;
+		} else if (local.y<0.04) {
+			kind=6; uv=local.xz*0.48; normal_power=0.78;
 		} else {
-			ALBEDO *= 0.82+grain*1.18;
-			ROUGHNESS = 0.51;
+			kind=2; uv*=0.53; normal_power=0.57; rough_min=0.66;
 		}
-		ALBEDO *= 0.62+0.38*smoothstep(0.13,0.62,local.y);
-	} else if (winter && local.y>0.03 && abs(local.x)>7.9) {
-		vec2 wall = vec2(local.x+local.z,local.y);
-		float grain = texture(aggregate,wall*0.65).r;
-		float grain2 = texture(noise_map,wall*vec2(0.065,0.88)).r;
-		ALBEDO *= (0.51+grain*1.3+0.4*grain2)*(0.5+0.50*smoothstep(0.0,1.3,local.y));
-	} else if(local.y < 0.03) {
-		float grit=texture(aggregate,local.xz*0.43).r;
-		ALBEDO*=0.64+grit*1.65;
-		if (street || winter) { ALBEDO *= 0.66+0.29*texture(noise_map,local.xz*0.9).r; }
-		if(abs(local.x)>5.22){ ALBEDO*=0.40+1.8*grit; }
-	} else if(abs(abs(local.x)-5.74)<0.09 && local.y>0.35 && local.y<0.74) {
-		float rib=cos((local.y-0.46)*39.27);
-		ALBEDO*=0.61+0.29*rib;
-		METALLIC=0.55;
-		ROUGHNESS=0.46;
-		EMISSION=vec3(0.053,0.069,0.083)*smoothstep(0.56,0.95,rib);
+		float fade=1.0-smoothstep(22.0,66.0,length(VERTEX));
+		vec4 mat=sample_surface(uv,kind);
+		float pattern=sample_surface_color(uv,kind);
+		float grit=mix(1.0,0.62+0.76*pattern,contrast*fade);
+		ALBEDO *= grit;
+		AO=mix(1.0,mat.a,0.86*fade);
+		ROUGHNESS=clamp(mix(rough_min,mat.b,0.66*fade),rough_min,0.97);
+		METALLIC=metal;
+		NORMAL=surface_normal(NORMAL,VERTEX,uv,mat.rg*2.0-1.0,normal_power*fade);
+		if (street && local.y>0.12 && abs(local.x)>4.4)
+			ALBEDO*=0.73+0.27*smoothstep(0.16,1.0,local.y);
+		if (rail) ALBEDO*=0.79+0.21*cos((local.y-0.46)*39.27);
 	}
 }

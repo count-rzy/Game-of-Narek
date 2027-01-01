@@ -153,11 +153,11 @@ func _crag(m: RefCounted, p: Vector3, radius: float, h: float) -> void:
 
 
 func _chalet(m: RefCounted, p: Vector3, side: int, style: int) -> void:
-	var beam := Color("41251f")
-	var boards: Color = [Color("8f5032"),Color("693c2a"),Color("ad663a")][style]
+	var beam := Color("41251f",0.79)
+	var boards: Color = [Color("8f5032",0.79),Color("693c2a",0.79),Color("ad663a",0.79)][style]
 	var trim: Color = [Color("9d281a"),Color("275147"),Color("553029")][style]
 	var ice := Color("cbdcea")
-	m.box(p+Vector3.UP*1.19,Vector3(8.22,3.08,7.84),Color("c8bba7"))
+	m.box(p+Vector3.UP*1.19,Vector3(8.22,3.08,7.84),Color("c8bba7",0.90))
 	m.box(p+Vector3.UP*4.0,Vector3(8.14,2.6,7.78),boards)
 	# Horizontal timber courses and posts, with a projecting upper balcony.
 	for i in 10:
@@ -174,7 +174,7 @@ func _chalet(m: RefCounted, p: Vector3, side: int, style: int) -> void:
 			if x==0 and face.z>0:
 				m.box(wall+Vector3.UP*1.29,Vector3(1.62,2.58,0.14),beam)
 				m.box(wall+Vector3(0,1.78,0.08),Vector3(0.83,0.85,0.05),Color(1,0.61,0.22,0.25))
-				m.box(wall+Vector3(0,0.2,0.39),Vector3(2.2,0.40,0.9),Color("5a4e4b"))
+				m.box(wall+Vector3(0,0.2,0.39),Vector3(2.2,0.40,0.9),Color("5a4e4b",0.85))
 			else:
 				_window(m,wall+Vector3.UP*1.61+across*x,face,trim)
 	m.box(p+Vector3(0,2.79,4.40),Vector3(8.84,0.25,1.34),beam)
@@ -194,7 +194,7 @@ func _chalet(m: RefCounted, p: Vector3, side: int, style: int) -> void:
 		m.beam(eave+Vector3.BACK*5.25,ridge+Vector3.BACK*5.25,0.11,0.14,boards)
 		m.beam(p+Vector3(dx*3.94,3.95,3.96),eave+Vector3.BACK*3.96,0.17,0.17,beam)
 	var flue := p+Vector3(side*2.35,7.23,-1.55)
-	m.box(flue,Vector3(0.84,3.53,0.91),Color("845347"))
+	m.box(flue,Vector3(0.84,3.53,0.91),Color("845347",0.85))
 	m.box(flue+Vector3.UP*1.78,Vector3(1.13,0.22,1.11),beam)
 	m.box(flue+Vector3.UP*1.96,Vector3(1.17,0.18,1.13),WHITE)
 
@@ -202,7 +202,7 @@ func _chalet(m: RefCounted, p: Vector3, side: int, style: int) -> void:
 func _window(m: RefCounted, p: Vector3, face: Vector3, trim: Color) -> void:
 	var across := Vector3.UP.cross(face)
 	var frame := Basis(across,Vector3.UP,face)
-	var timber := Color("392329")
+	var timber := Color("392329",0.79)
 	m.box(p,Vector3(1.35,1.43,0.13),timber,frame)
 	m.box(p+face*0.08,Vector3(1.11,1.21,0.06),Color(1,0.63,0.25,0.25),frame)
 	m.box(p+face*0.12,Vector3(0.07,1.26,0.05),timber,frame)
@@ -216,10 +216,10 @@ func _fence(m: RefCounted, side: int, start: float, end: float) -> void:
 	var anchor := Vector3(8.9*side,0,-start)
 	for i in floori((end-start)/2.5)+1:
 		var at := anchor+Vector3.FORWARD*i*2.5
-		m.box(at+Vector3.UP*0.98,Vector3(0.17,1.65,0.18),Color("563629"))
+		m.box(at+Vector3.UP*0.98,Vector3(0.17,1.65,0.18),Color("563629",0.79))
 		if i>0:
 			for y in [0.84,1.41]:
-				m.box(at+Vector3(0,y,1.25),Vector3(0.12,0.21,2.5),Color("9c6040"))
+				m.box(at+Vector3(0,y,1.25),Vector3(0.12,0.21,2.5),Color("9c6040",0.79))
 			m.box(at+Vector3(0,1.58,1.25),Vector3(0.18,0.13,2.5),WHITE)
 		if i%5==0:
 			m.box(at+Vector3.UP*1.98,Vector3(0.26,0.39,0.26),Color(1,0.75,0.38,0.1))
@@ -231,7 +231,7 @@ func _cableway(m: RefCounted) -> void:
 	for side: int in [-1,1]:
 		var foot := Vector3(30*side,0,-56)
 		var top := foot+Vector3.UP*(14+4*side)
-		m.box(foot,Vector3(2,2,2),Color("9b9c9e"))
+		m.box(foot,Vector3(2,2,2),Color("9b9c9e",0.85))
 		m.beam(foot,top,0.63,0.63,STEEL)
 		m.box(top,Vector3(0.61,0.45,6.8),STEEL)
 		for z in [-2.6,2.6]:
