@@ -10,6 +10,10 @@ const GLASS := Color("29404b")
 const PAINT := [Color("ebe0c0"),Color("447280"),Color("b85026"),Color("98a284")]
 var distance := 0.0
 var lane := 1
+# Traffic uses the real longitudinal speed for collision severity.
+var speed := 15.0
+var cruise_speed := 15.0
+var is_delivery := false
 var touched := false
 var closest := INF
 var passed := false
@@ -25,9 +29,11 @@ func pose() -> void:
 	panes.set_shader_parameter("travel",fmod(distance/23.0,1.0))
 
 
-func place(metres: float, side: int) -> void:
+func place(metres: float, side: int, cruise := 15.0) -> void:
 	distance = metres
 	lane = side
+	speed = cruise
+	cruise_speed = cruise
 	touched = false
 	closest = INF
 	passed = false
@@ -36,6 +42,7 @@ func place(metres: float, side: int) -> void:
 
 func build(id: int) -> void:
 	var van := id%2==0
+	is_delivery = van
 	var c: Color = PAINT[id]
 	var body := Batch.new()
 	var m := Batch.new()
