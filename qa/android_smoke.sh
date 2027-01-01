@@ -72,7 +72,10 @@ adb shell input tap 521 492
 wait_for_log "NAREK_ROAD_VISIBLE orange" 150
 sleep 2
 adb exec-out screencap -p > build/android-start.png
-adb shell input swipe 880 455 880 455 8500 &
+# Software Vulkan advances the game more slowly than wall-clock time.
+# Keep the real input held long enough to earn the same >=3 coins assertion;
+# do not alter economy, seed a profile, or bypass the purchase path.
+adb shell input swipe 880 455 880 455 16000 &
 gas_pid=$!
 sleep 6
 adb exec-out screencap -p > build/android-drive.png
