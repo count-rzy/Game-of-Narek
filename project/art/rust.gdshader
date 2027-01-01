@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "dent.gdshaderinc"
+#include "reflect.gdshaderinc"
 uniform vec4 enamel : source_color = vec4(0.749,0.357,0.165,1.0);
 uniform float finish_level = 0.0;
 uniform bool indoor = false;
@@ -50,11 +51,18 @@ void fragment(){
 		vec3 n=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(p.x*0.2,0.0,p.z*0.07));
 		vec3 dir=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,n);
 		float fres=pow(1.0-clamp(abs(dot(n,VIEW)),0.0,1.0),3.0);
-		vec2 st=vec2(dir.x*1.42+dir.z*0.41+travel,clamp(1.04-dir.y-abs(p.x)*0.3,0.0,1.0));
-		float trees=texture(forest,st,1.5).a;
-		vec3 reflected=mix(vec3(0.25,0.39,0.52),vec3(0.012,0.026,0.025),trees);
 		float coat=(1.0-oxide)*(1.0-scratch)*(0.14+0.28*polished);
-		EMISSION=reflected*coat*(0.24+fres);
-		ALBEDO*=1.0-0.42*trees*coat;
+		if (route!=0) {
+			vec3 scene=reflected_landscape(dir,travel,forest);
+			float above=smoothstep(-0.23,0.11,dir.y);
+			vec3 ground=route==1 ? vec3(0.21,0.29,0.41) : vec3(0.10,0.05,0.04);
+			EMISSION=mix(ground,scene,above)*coat*(0.17+0.64*fres);
+		} else {
+			vec2 st=vec2(dir.x*1.42+dir.z*0.41+travel,clamp(1.04-dir.y-abs(p.x)*0.3,0.0,1.0));
+			float trees=texture(forest,st,1.5).a;
+			vec3 reflected=mix(vec3(0.25,0.39,0.52),vec3(0.012,0.026,0.025),trees);
+			EMISSION=reflected*coat*(0.24+fres);
+			ALBEDO*=1.0-0.42*trees*coat;
+		}
 	}
 }

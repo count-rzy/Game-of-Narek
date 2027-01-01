@@ -8,6 +8,7 @@ signal rotated(yaw: float, elevation: float)
 signal zoom_changed(enabled: bool)
 
 const Catalog = preload("catalog.gd")
+const Profile = preload("../world/profile.gd")
 const Ledger = preload("../economy/ledger.gd")
 const INK := Color("0b1117")
 const PANEL := Color("10191ffe")
@@ -21,6 +22,7 @@ const ERROR := Color("ff8e68")
 const STOCK := Color("627681")
 const WIDTH := 424.0
 var ledger: Ledger
+var route := Profile.ALPINE
 var section := 0
 var slot := "repair"
 var chosen := 0
@@ -161,6 +163,9 @@ func _activate(key: String) -> void:
 			status = ""
 			_refresh()
 		"commit": _commit()
+		"route":
+			route = int(pieces[1])
+			queue_redraw()
 		"drive": launch.emit()
 		"left": rotated.emit(-PI/4,0.0)
 		"right": rotated.emit(PI/4,0.0)
@@ -180,6 +185,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_1,KEY_2,KEY_3: _activate("route/"+str(event.keycode-KEY_1))
 			KEY_ENTER,KEY_SPACE: launch.emit()
 			KEY_ESCAPE: _activate("cancel")
 			KEY_LEFT: _activate("left")
@@ -286,6 +292,7 @@ func _bay_ui() -> void:
 	_panel(Rect2(end-170,y,170,66),PANEL,BORDER,15)
 	_coin(Vector2(end-141,y+33))
 	_text(Vector2(end-19,y+42),str(ledger.balance),25,TEXT,2,true)
+	_routes(Vector2(x,y+80),w)
 	if changed:
 		var middle := (x+228+end-170)*0.5
 		_button("cancel",Rect2(middle-92,y+8,184,49),"Примерка    ×",INK,HI,18,HI)
@@ -307,6 +314,49 @@ func _bay_ui() -> void:
 		_text(Vector2(x+322,bottom-50),"ЗАЕЗДЫ",13,MUTED,0,true)
 		_text(Vector2(x+322,bottom-21),str(ledger.runs),20,TEXT,0,true)
 	_button("drive",Rect2(end-231,bottom-80,231,80),"В заезд   →",HI,INK,24)
+
+
+func _routes(origin: Vector2, width: float) -> void:
+	var captions := ["Хвойный лес", "Снег и лёд", "Узкая улица"]
+	var accents := [Color("90d9a4"),Color("98d7ff"),Color("ff998c")]
+	var step := (width+10.0)/3.0
+	for i in Profile.NAMES.size():
+		var pos := origin+Vector2(i*step,0)
+		var rect := Rect2(pos,Vector2(step-10,66))
+		var active := route==i
+		var tint: Color = accents[i]
+		buttons["route/"+str(i)] = rect
+		_panel(rect,PANEL.lerp(tint,0.14) if active else PANEL,tint if active else BORDER,13)
+		if active:
+			draw_line(pos+Vector2(18,65),pos+Vector2(rect.size.x-18,65),tint,3.0,true)
+		var compact := step<245
+		var tx := 54 if compact else 70
+		_route_icon(pos+Vector2(tx*0.5,33),i,tint)
+		_text(pos+Vector2(tx,28),Profile.NAMES[i],16 if compact else 18,TEXT,0,true)
+		_text(pos+Vector2(tx,51),captions[i],14,tint if active else MUTED)
+		if step>=256:
+			_text(pos+Vector2(rect.size.x-15,50),str(i+1),13,MUTED,2)
+
+
+func _route_icon(p: Vector2, track: int, color: Color) -> void:
+	if track==Profile.JAPAN:
+		draw_circle(p+Vector2(6,-8),10,Color("c04a41"))
+		for side in [-1,1]:
+			draw_line(p+Vector2(10*side,-9),p+Vector2(12*side,17),color,3.5,true)
+		draw_line(p+Vector2(-16,-2),p+Vector2(16,-2),color,3,true)
+		draw_polyline([p+Vector2(-21,-13),p+Vector2(-14,-11),p+Vector2(14,-11),p+Vector2(21,-13)],color,4,true)
+	elif track==Profile.WINTER:
+		draw_colored_polygon([p+Vector2(-5,13),p+Vector2(9,-9),p+Vector2(22,13)],Color("5083ab"))
+		draw_colored_polygon([p+Vector2(-22,13),p+Vector2(-4,-17),p+Vector2(14,13)],color)
+		draw_colored_polygon([p+Vector2(-13,-2),p+Vector2(-4,-17),p+Vector2(5,-2),p+Vector2(-2,-6),p+Vector2(-5,-2),p+Vector2(-8,-5)],TEXT)
+	else:
+		draw_circle(p+Vector2(9,-9),8,HI)
+		for j in 2:
+			var base := p+Vector2(10-j*18,14)
+			var h := 22+j*9
+			for k in 2:
+				var tip := base+Vector2(0,-h+k*9)
+				draw_colored_polygon([tip,tip+Vector2(11,h-8),tip+Vector2(-11,h-8)],color if j==1 else Color("4e987c"))
 
 
 func _tabs() -> void:

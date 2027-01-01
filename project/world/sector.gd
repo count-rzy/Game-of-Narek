@@ -9,10 +9,15 @@ var paint := ShaderMaterial.new()
 var ground := ShaderMaterial.new()
 var vegetation := ShaderMaterial.new()
 var forest_floor := ShaderMaterial.new()
+var reflections: ShaderMaterial
+var lanterns := PackedVector3Array()
+var materials: Array[ShaderMaterial] = []
 var sign_label := Label3D.new()
+var route: int
 
 
-func _init() -> void:
+func _init(track := Profile.ALPINE, noise_map: Texture2D = null) -> void:
+	route = track
 	paint.shader = Scenery
 	paint.set_shader_parameter("aggregate",preload("../art/terrain/asphalt_02_diff_1k.jpg"))
 	ground.shader = Asphalt
@@ -24,16 +29,45 @@ func _init() -> void:
 	forest_floor.set_shader_parameter("stone_normal",preload("../art/terrain/rock_face_nor_gl_1k.jpg"))
 	forest_floor.set_shader_parameter("soil",preload("../art/terrain/forest_floor_diff_1k.jpg"))
 	forest_floor.set_shader_parameter("cliff",preload("../art/terrain/rock_face_diff_1k.jpg"))
-	for i in 5:
+	ground.set_shader_parameter("winter",route==Profile.WINTER)
+	ground.set_shader_parameter("street",route==Profile.JAPAN)
+	paint.set_shader_parameter("street",route==Profile.JAPAN)
+	paint.set_shader_parameter("winter",route==Profile.WINTER)
+	paint.set_shader_parameter("noise_map",noise_map)
+	ground.set_shader_parameter("noise_map",noise_map)
+	vegetation.set_shader_parameter("winter",route==Profile.WINTER)
+	forest_floor.set_shader_parameter("winter",route==Profile.WINTER)
+	materials = [ground,paint,forest_floor,vegetation]
+	var finishes := [ground,paint,forest_floor,vegetation,vegetation]
+	if route==Profile.JAPAN:
+		var petals := ShaderMaterial.new()
+		petals.shader = preload("sakura.gdshader")
+		petals.set_shader_parameter("flowers",preload("../art/terrain/sakura.png"))
+		materials.append(petals)
+		finishes.append(petals)
+	if route!=Profile.ALPINE and RenderingServer.get_current_rendering_method()!="gl_compatibility":
+		reflections = ShaderMaterial.new()
+		reflections.shader = preload("reflections.gdshader")
+		reflections.set_shader_parameter("winter",route==Profile.WINTER)
+		reflections.set_shader_parameter("noise_map",noise_map)
+		reflections.set_shader_parameter("road_normal",ground.get_shader_parameter("road_normal"))
+		reflections.render_priority = -8
+		ground.next_pass = reflections
+		materials.append(reflections)
+	for i in finishes.size():
 		var surface := MeshInstance3D.new()
-		surface.name = ["Asphalt","Furniture","Verge","Trees","DistantTrees"][i]
-		surface.material_override = [ground,paint,forest_floor,vegetation,vegetation][i]
+		surface.name = ["Asphalt","Furniture","Verge","Trees","DistantTrees","Sakura"][i]
+		surface.material_override = finishes[i]
 		# The renderer culls before the vertex shader bends and lifts the strip.
 		surface.extra_cull_margin = 16.0
 		if i in [0,2,4]:
 			surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if i==1 and route==Profile.JAPAN:
+			surface.visibility_range_end = 380.0
 		if i==3:
 			surface.visibility_range_end = 142.0
+		if i==5:
+			surface.visibility_range_end = 232.0
 		if i==4:
 			surface.visibility_range_begin = 142.0
 			surface.visibility_range_end = 430.0
@@ -43,14 +77,36 @@ func _init() -> void:
 	sign_label.font_size = 56
 	sign_label.outline_size = 0
 	sign_label.visibility_range_end = 90
+	sign_label.visible = route!=Profile.JAPAN
 	add_child(sign_label)
+
+
+func place_lanterns(positions: PackedVector3Array) -> void:
+	lanterns.clear()
+	var bend := Profile.coefficients(index,0,route)
+	var rise := Profile.coefficients(index,1,route)
+	for p in positions:
+		# Two sides, three light sources per side at most in the 15 m pool.
+		# Keep separation across the join with the next sector as well.
+		if p.z> -2.5 or p.z< -Profile.SPAN+2.5:
+			continue
+		var covered := false
+		for other in lanterns:
+			var centre := Profile.sample(bend,-other.z/Profile.SPAN)
+			if absf(other.z-p.z)<5.0 and (other.x-centre)*p.x>0.0:
+				covered = true
+				break
+		if covered:
+			continue
+		var t := -p.z/Profile.SPAN
+		lanterns.append(p+Vector3(Profile.sample(bend,t),Profile.sample(rise,t),0))
 
 
 func assign(i: int, meshes: Array) -> void:
 	index = i
-	var bend := Profile.coefficients(i,0)
-	var rise := Profile.coefficients(i,1)
-	for material in [paint,ground,vegetation,forest_floor]:
+	var bend := Profile.coefficients(i,0,route)
+	var rise := Profile.coefficients(i,1,route)
+	for material in materials:
 		material.set_shader_parameter("span",float(Profile.SPAN))
 		material.set_shader_parameter("bend",bend)
 		material.set_shader_parameter("rise",rise)

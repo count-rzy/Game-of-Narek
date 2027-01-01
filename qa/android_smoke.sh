@@ -115,10 +115,26 @@ test "$expected ${saved##* }" = "$restored"
 wait_for_log "NAREK_GARAGE $expected blue"
 sleep 6
 adb exec-out screencap -p > build/android-reopened.png
+# Open the two new roads on the same restored profile. Wait for actual
+# frames of each selected road before capturing it, including on slow GPUs.
+adb shell input tap 316 104
+sleep 2
 adb shell input tap 521 492
-wait_for_log "NAREK_ROAD_VISIBLE blue" 150
+wait_for_log "NAREK_ROUTE_VISIBLE 1 blue" 150
 sleep 2
 adb exec-out screencap -p > build/android-painted.png
+adb shell input tap 855 42
+wait_for_log "NAREK_SUMMARY $expected "
+sleep 3
+adb shell input tap 204 453
+timeout 90 bash -c 'until [[ $(adb logcat -d -s godot:V | grep -c "NAREK_GARAGE .* blue") -ge 2 ]]; do sleep 2; done'
+sleep 3
+adb shell input tap 514 104
+sleep 2
+adb shell input tap 521 492
+wait_for_log "NAREK_ROUTE_VISIBLE 2 blue" 150
+adb exec-out screencap -p > build/android-japan.png
+echo "ANDROID_ROUTES_OK"
 # The actual game's input, rendering and persistence passed above.
 # A separate QA-only APK starts the same scene at a deterministic collision;
 # unlike a long uncontrolled drive it does not depend on emulator FPS or pacing.
@@ -139,4 +155,4 @@ adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.
 grep -F NAREK_MOVING build/android.log
 grep -F NAREK_STEERING build/android.log
 grep -F NAREK_BRAKING build/android.log
-if grep -E 'SCRIPT ERROR|FATAL EXCEPTION|Parse Error|NAREK_QA_CRASH_FAIL' build/android.log; then exit 1; fi
+if grep -E 'SCRIPT ERROR|SHADER ERROR|FATAL EXCEPTION|Parse Error|NAREK_QA_CRASH_FAIL' build/android.log; then exit 1; fi

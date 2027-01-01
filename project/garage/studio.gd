@@ -111,12 +111,13 @@ func _room() -> void:
 	for i in 3:
 		m.box(Vector3(0,3.875,-4.4+i*2.9),Vector3(22,0.21,0.22),BLACK)
 		lamps.box(Vector3(0,3.749,-4.4+i*2.9),Vector3(5,0.04,0.105),Color("ccedff"))
-	m.box(Vector3(0,2.53,-4.88),Vector3(3.07,0.766,0.089),BLACK)
-	_sign("N  A  R  E  K",Vector3(0,2.593,-4.81),76,Color("ecf3ed"))
-	_sign("M   O   T   O   R      W   O   R   K   S",Vector3(0,2.287,-4.799),21,GOLD)
+	var sign_y := 1.88
+	m.box(Vector3(0,sign_y,-4.88),Vector3(3.07,0.766,0.089),BLACK)
+	_sign("N  A  R  E  K",Vector3(0,sign_y+0.063,-4.81),76,Color("ecf3ed"))
+	_sign("M   O   T   O   R      W   O   R   K   S",Vector3(0,sign_y-0.243,-4.799),21,GOLD)
 	for s: float in [-1,1]:
 		for j in 3:
-			m.box(Vector3(s*(1.175+0.093*j),2.572,-4.80),Vector3(0.058,0.313,0.04),GOLD,Basis(Vector3.BACK,-0.35))
+			m.box(Vector3(s*(1.175+0.093*j),sign_y+0.042,-4.80),Vector3(0.058,0.313,0.04),GOLD,Basis(Vector3.BACK,-0.35))
 	_workbench(m,lamps)
 	_storage(m)
 	m.bake(self,"Bay",Batch.paint(0.61,0.17))

@@ -66,6 +66,7 @@ func run() -> void:
 	await settle()
 	var l: Ledger = game.ledger
 	check(game.in_garage and l.balance==406 and l.condition==76,"migrate old wallet and damage")
+	check(game.shop.route==Motion.Profile.ALPINE,"legacy profile starts on the original pass")
 	check(l.owned.is_empty() and l.installed.paint=="orange","old profile gets stock equipment")
 	check(not l.install("paint","blue") and not l.restore(2),"deny unowned or out-of-order upgrades")
 	check(not l.buy("engine","not-a-part") and not l.buy("paint","orange"),"reject unavailable and stock charges")

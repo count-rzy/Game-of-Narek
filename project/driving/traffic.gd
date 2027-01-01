@@ -5,7 +5,6 @@ const Profile = preload("../world/profile.gd")
 const Motion = preload("motion.gd")
 const Ledger = preload("../economy/ledger.gd")
 const SPEED := 15.0
-const LANE := 2.45
 const CONTACT_Z := 4.45
 const CONTACT_X := 1.94
 const HARD_REAR := 15.5
@@ -25,10 +24,12 @@ func _ready() -> void:
 	reset()
 
 
-func reset() -> void:
+func reset(route := Profile.ALPINE) -> void:
+	path = Profile.new(route)
 	next_number = vehicles.size()
+	var first_lane := -1 if route==Profile.JAPAN else 1
 	for i in vehicles.size():
-		vehicles[i].place(133.0+232.0*i-6.0*i*i,1 if i%2==0 else -1)
+		vehicles[i].place(133.0+232.0*i-6.0*i*i,first_lane if i%2==0 else -first_lane)
 
 
 func _recycle(d: float) -> void:
@@ -66,7 +67,7 @@ func advance(dt: float, m: Motion, ledger: Ledger) -> void:
 		return
 	var t := path.locate(m.distance)
 	var slope := Profile.slope(path.bend,t)
-	var delta := m.x-Profile.sample(path.bend,t)-LANE*other.lane
+	var delta := m.x-Profile.sample(path.bend,t)-path.lane*other.lane
 	var clearance := absf(delta)-CONTACT_X
 	if absf(gap)<=CONTACT_Z:
 		other.closest = minf(other.closest,clearance)
@@ -84,7 +85,9 @@ func advance(dt: float, m: Motion, ledger: Ledger) -> void:
 				m.speed = minf(m.speed,SPEED-2.0)
 			else:
 				# Deflect a side scrape back into the available lane.
-				m.x -= side*(0.03-clearance)
+				var limit := path.edge-Motion.HALF_CAR
+				var centre := Profile.sample(path.bend,t)
+				m.x = clampf(m.x-side*(0.03-clearance),centre-limit,centre+limit)
 				m.lateral -= side*sideways
 				m.speed = maxf(0.0,m.speed-dt*5.0)
 	elif gap < -CONTACT_Z:
@@ -102,7 +105,7 @@ func sync(origin: int, d: float) -> void:
 			continue
 		var t := path.locate(other.distance)
 		var h := path.height_at(other.distance)
-		other.position = Vector3(Profile.sample(path.bend,t)+other.lane*LANE,h,origin*Profile.SPAN-other.distance)
+		other.position = Vector3(Profile.sample(path.bend,t)+other.lane*path.lane,h,origin*Profile.SPAN-other.distance)
 		other.rotation = Vector3(atan(Profile.slope(path.rise,t)),-atan(Profile.slope(path.bend,t)),0.0)
 		if gap<48:
 			other.pose()

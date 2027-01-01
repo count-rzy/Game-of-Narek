@@ -1,0 +1,314 @@
+extends RefCounted
+## Snowbound pass. All local details are baked once into the standard sector batches.
+const Profile = preload("profile.gd")
+const SNOW := Color(0.91,0.95,1.0,0.5)
+const ROCK := Color(0.30,0.34,0.42,0.05)
+const RED := Color("d82d20")
+const WHITE := Color("f6f9ff")
+const STEEL := Color("596675")
+const BANK_WIDTH := 20
+# Each summit gives an azimuth, apparent height and slope of its shoulders.
+const RANGES := [
+	[Vector3(-0.50,0.28,0.63),Vector3(-0.21,0.26,0.81),Vector3(0.05,0.22,0.71),
+		Vector3(0.255,0.275,0.84),Vector3(0.385,0.334,0.78),Vector3(0.50,0.277,0.68)],
+	[Vector3(-0.65,0.22,0.45),Vector3(-0.454,0.256,0.75),Vector3(-0.33,0.31,0.88),
+		Vector3(-0.136,0.191,0.6),Vector3(0.24,0.15,0.55),Vector3(0.60,0.268,0.42)]
+]
+var rng := RandomNumberGenerator.new()
+
+
+func populate(deco: RefCounted, terrain: RefCounted, trees: RefCounted, distant: RefCounted, variant: int) -> void:
+	rng.seed = 14861 + variant*997
+	for side: int in [-1,1]:
+		var start: int = terrain.verts.size()
+		_banks(terrain,side,variant)
+		var lodges := []
+		if variant==0:
+			lodges = [21.0,48.0] if side<0 else [39.0]
+		elif variant==3:
+			lodges = [77.0] if side<0 else [26.0,92.0]
+		elif variant==4:
+			lodges = [14.0,32.0,55.0] if side>0 else [58.0,84.0]
+		for d: float in lodges:
+			var at := Vector3(side*rng.randf_range(14.3,16.5),0,-d)
+			_chalet(deco,at,side,rng.randi_range(0,2))
+			_contact(terrain,start,at,7.7)
+		if not lodges.is_empty():
+			_fence(deco,side,lodges.front()-8.0,lodges.back()+7.0)
+		for d in range(5,Profile.SPAN,20):
+			var foot := Vector3(6.14*side,0,-d)
+			for stripe in 5:
+				deco.box(foot+Vector3.UP*(0.32+stripe*0.33),Vector3(0.097,0.33,0.097),RED if stripe%2==0 else WHITE)
+			deco.box(foot+Vector3.UP*1.84,Vector3(0.123,0.08,0.123),WHITE)
+
+		# A few open meadows let the peaks show between the wooded stretches.
+		var cliff := (side<0 and variant in [1,5]) or (side>0 and variant in [2,6])
+		if cliff:
+			for d in range(10,93,7):
+				var size := rng.randf_range(4.0,8.5)
+				_crag(terrain,Vector3(side*(size+11.5),-0.6,-d),size,rng.randf_range(7.0,16.0))
+				for k in 3:
+					var r := rng.randf_range(1.2,3.7)
+					var foot := Vector3(side*(8.8+r),-0.35,-d+k*1.9)
+					_crag(terrain,foot,r,r*rng.randf_range(0.68,1.85))
+					_contact(terrain,start,foot,r+2.3)
+		for d in range(3,99,4):
+			if variant==3 and absf(d-56)<9.0:
+				continue
+			var clearing := variant==0 or (variant==4 and side>0)
+			for k in 3:
+				var x := rng.randf_range(25.0,51.0)
+				var h := rng.randf_range(9.5,20.0)
+				if clearing:
+					h *= 0.73
+				_fir(trees,distant,Vector3(x*side,-0.22,-d+rng.randf_range(-2,2)),h)
+			var occupied := false
+			for cabin in lodges:
+				if d>=cabin-12.0 and d<cabin+7.0:
+					occupied = true
+			if occupied:
+				continue
+			if not cliff and (not clearing or d<19 or d in [35,59,91]):
+				var x := rng.randf_range(11,20)
+				var h := rng.randf_range(6.0,14.0) if d<19 or not clearing else rng.randf_range(3.5,7.0)
+				var at := Vector3(x*side,-0.18,-d)
+				_fir(trees,distant,at,h)
+				_contact(terrain,start,at,2.0+h*0.20)
+			if rng.randf()<0.53:
+				var foot := Vector3(side*rng.randf_range(8.7,10.4),-0.12,-d)
+				if rng.randf()<0.32:
+					_crag(terrain,foot,rng.randf_range(0.47,1.4),rng.randf_range(0.6,1.5))
+				else:
+					_fir(trees,distant,foot,rng.randf_range(1.1,3.6))
+				_contact(terrain,start,foot,2.4)
+	if variant==3:
+		_cableway(deco)
+
+
+func _banks(m: RefCounted, side: int, variant: int) -> void:
+	# Taper variations out at both ends so any two variants share an exact seam.
+	var rows: Array[PackedVector3Array] = []
+	for d in range(0,Profile.SPAN+1,Profile.STEP):
+		var fade := clampf(minf(d,Profile.SPAN-d)/7.0,0.0,1.0)
+		var h := 0.75 + fade*(0.26*sin(d*0.29+side+variant)+rng.randf_range(-0.11,0.11))
+		var w := fade*rng.randf_range(-0.21,0.32)
+		var row := PackedVector3Array([
+			Vector3(5.60*side,-0.05,-d),Vector3(5.85*side,0.015,-d),
+			Vector3((6.06+w*0.41)*side,h*0.42,-d),Vector3((6.37+w)*side,h*0.87,-d),
+			Vector3((6.96+w)*side,h,-d),Vector3((7.65+w)*side,h*0.81,-d),
+			Vector3(8.6*side,h*0.37,-d)
+		])
+		for x: float in [9.55,10.7,12,14,16,18,20,23,28,34,42,55,82]:
+			var rise := 0.11+fade*(0.16*sin(d*0.26+x*0.57)+0.08*cos(d*0.5-x*0.81))
+			row.append(Vector3(x*side,rise,-d))
+		rows.append(row)
+	_surface(m,rows,SNOW,side>0)
+
+
+func _contact(m: RefCounted, start: int, p: Vector3, radius: float) -> void:
+	# Bake occlusion at the bases into the ground, without transparent decals.
+	var first := maxi(1,floori((-p.z-radius)/Profile.STEP))
+	var end := mini(Profile.SPAN/Profile.STEP,ceili((-p.z+radius)/Profile.STEP))
+	for row in range(first,end):
+		for j in range(5,BANK_WIDTH-4):
+			var id := start+row*BANK_WIDTH+j
+			var shade := 0.58+0.42*smoothstep(0.0,radius,p.distance_to(m.verts[id]))
+			var tint: Color = m.colours[id]
+			if tint.r>SNOW.r*shade:
+				m.colours[id] = Color(SNOW.r*shade,SNOW.g*shade,SNOW.b*shade,0.5)
+
+
+func _fir(near_trees: RefCounted, far_trees: RefCounted, p: Vector3, h: float) -> void:
+	var axis := Vector3.RIGHT.rotated(Vector3.UP,rng.randf_range(-0.39,0.39))*h*rng.randf_range(0.28,0.39)
+	var tint := Color("77959e").lerp(Color("e8f6ff"),rng.randf())
+	var u := 0.002 if rng.randf()<0.5 else 0.502
+	for i in 3:
+		var batch := far_trees if i==2 else near_trees
+		var x := axis.rotated(Vector3.UP,PI*0.5) if i==1 else axis
+		batch.face(p-x,p+x,p+x+Vector3.UP*h,p-x+Vector3.UP*h,tint)
+		batch.uvs.append_array([Vector2(u,0.93),Vector2(u+0.496,0.93),Vector2(u+0.496,0),Vector2(u,0)])
+
+
+func _crag(m: RefCounted, p: Vector3, radius: float, h: float) -> void:
+	# Faulted rock faces with tilted shelves. Only the crown has a continuous cap.
+	var lean := Vector3(signf(p.x)*0.32,0,rng.randf_range(-0.38,0.38))*radius
+	var tiers := 6 if radius>4.0 else 3
+	var sides := 12 if radius>4.0 else 7
+	var phase := rng.randf_range(0,TAU)
+	var rings: Array[PackedVector3Array] = []
+	for level in tiers:
+		var t := level/float(tiers)
+		var ring := PackedVector3Array()
+		for j in sides:
+			var a := j*TAU/sides+phase+rng.randf_range(-0.12,0.12)
+			var r := radius*rng.randf_range(0.75,1.15)*(1.0-t*0.59+0.095*sin(18*t+a))
+			var y := h*(t+t*0.12*sin(a+phase)+rng.randf_range(-0.28,0.27)/tiers)
+			ring.append(p+Vector3(r*cos(a),y,r*sin(a))+lean*t)
+		ring.append(ring[0])
+		rings.append(ring)
+	_surface(m,rings,ROCK,false)
+	var last := rings[tiers-1]
+	for j in sides:
+		m.face(last[j],p+lean+Vector3.UP*h,last[j+1],last[j+1],SNOW)
+
+
+func _chalet(m: RefCounted, p: Vector3, side: int, style: int) -> void:
+	var beam := Color("41251f")
+	var boards: Color = [Color("8f5032"),Color("693c2a"),Color("ad663a")][style]
+	var trim: Color = [Color("9d281a"),Color("275147"),Color("553029")][style]
+	var ice := Color("cbdcea")
+	m.box(p+Vector3.UP*1.19,Vector3(8.22,3.08,7.84),Color("c8bba7"))
+	m.box(p+Vector3.UP*4.0,Vector3(8.14,2.6,7.78),boards)
+	# Horizontal timber courses and posts, with a projecting upper balcony.
+	for i in 10:
+		m.box(p+Vector3.UP*(2.85+0.24*i),Vector3(8.23,0.048,7.84),boards.darkened(0.28))
+	for dx in [-3.98,-1.14,1.14,3.98]:
+		m.box(p+Vector3(dx,2.75,3.96),Vector3(0.19,5.15,0.18),beam)
+	for dz in [-3.77,-1.15,1.15,3.77]:
+		m.box(p+Vector3(-4.14*side,2.75,dz),Vector3(0.18,5.15,0.19),beam)
+	for face: Vector3 in [Vector3.BACK,Vector3.LEFT*side]:
+		var wall := p+face*(3.94 if face.z>0 else 4.14)
+		var across := Vector3.UP.cross(face)
+		for x in [-2.52,0,2.52]:
+			_window(m,wall+Vector3.UP*4.02+across*x,face,trim)
+			if x==0 and face.z>0:
+				m.box(wall+Vector3.UP*1.29,Vector3(1.62,2.58,0.14),beam)
+				m.box(wall+Vector3(0,1.78,0.08),Vector3(0.83,0.85,0.05),Color(1,0.61,0.22,0.25))
+				m.box(wall+Vector3(0,0.2,0.39),Vector3(2.2,0.40,0.9),Color("5a4e4b"))
+			else:
+				_window(m,wall+Vector3.UP*1.61+across*x,face,trim)
+	m.box(p+Vector3(0,2.79,4.40),Vector3(8.84,0.25,1.34),beam)
+	for j in range(-13,14):
+		m.box(p+Vector3(j*0.32,3.34,4.94),Vector3(0.155,0.92,0.12),boards)
+	m.box(p+Vector3(0,3.75,4.94),Vector3(8.72,0.12,0.16),beam)
+	m.box(p+Vector3(0,3.85,4.94),Vector3(8.75,0.10,0.17),ice)
+	for dz in [-3.88,3.88]:
+		var centre := p+Vector3(0,5.28,dz)
+		m.face(centre+Vector3.LEFT*4.1,centre+Vector3.RIGHT*4.1,centre+Vector3.UP*2.84,centre+Vector3.UP*2.84,boards)
+	_window(m,p+Vector3(0,6.27,3.91),Vector3.BACK,trim)
+	for dx in [-1,1]:
+		var eave := p+Vector3(5.16*dx,4.73,0)
+		var ridge := p+Vector3.UP*8.08
+		m.beam(eave,ridge,10.48,0.28,beam)
+		m.beam(eave+Vector3.UP*0.33,ridge+Vector3.UP*0.33,10.54,0.42,WHITE)
+		m.beam(eave+Vector3.BACK*5.25,ridge+Vector3.BACK*5.25,0.11,0.14,boards)
+		m.beam(p+Vector3(dx*3.94,3.95,3.96),eave+Vector3.BACK*3.96,0.17,0.17,beam)
+	var flue := p+Vector3(side*2.35,7.23,-1.55)
+	m.box(flue,Vector3(0.84,3.53,0.91),Color("845347"))
+	m.box(flue+Vector3.UP*1.78,Vector3(1.13,0.22,1.11),beam)
+	m.box(flue+Vector3.UP*1.96,Vector3(1.17,0.18,1.13),WHITE)
+
+
+func _window(m: RefCounted, p: Vector3, face: Vector3, trim: Color) -> void:
+	var across := Vector3.UP.cross(face)
+	var frame := Basis(across,Vector3.UP,face)
+	var timber := Color("392329")
+	m.box(p,Vector3(1.35,1.43,0.13),timber,frame)
+	m.box(p+face*0.08,Vector3(1.11,1.21,0.06),Color(1,0.63,0.25,0.25),frame)
+	m.box(p+face*0.12,Vector3(0.07,1.26,0.05),timber,frame)
+	m.box(p+face*0.12,Vector3(1.17,0.08,0.05),timber,frame)
+	for dx in [-0.84,0.84]:
+		m.box(p+across*dx,Vector3(0.30,1.36,0.1),trim,frame)
+	m.box(p-Vector3.UP*0.72,Vector3(1.57,0.10,0.36),WHITE,frame)
+
+
+func _fence(m: RefCounted, side: int, start: float, end: float) -> void:
+	var anchor := Vector3(8.9*side,0,-start)
+	for i in floori((end-start)/2.5)+1:
+		var at := anchor+Vector3.FORWARD*i*2.5
+		m.box(at+Vector3.UP*0.98,Vector3(0.17,1.65,0.18),Color("563629"))
+		if i>0:
+			for y in [0.84,1.41]:
+				m.box(at+Vector3(0,y,1.25),Vector3(0.12,0.21,2.5),Color("9c6040"))
+			m.box(at+Vector3(0,1.58,1.25),Vector3(0.18,0.13,2.5),WHITE)
+		if i%5==0:
+			m.box(at+Vector3.UP*1.98,Vector3(0.26,0.39,0.26),Color(1,0.75,0.38,0.1))
+			m.box(at+Vector3.UP*2.20,Vector3(0.41,0.08,0.41),STEEL)
+			m.box(at+Vector3.UP*2.28,Vector3(0.42,0.10,0.42),WHITE)
+
+
+func _cableway(m: RefCounted) -> void:
+	for side: int in [-1,1]:
+		var foot := Vector3(30*side,0,-56)
+		var top := foot+Vector3.UP*(14+4*side)
+		m.box(foot,Vector3(2,2,2),Color("9b9c9e"))
+		m.beam(foot,top,0.63,0.63,STEEL)
+		m.box(top,Vector3(0.61,0.45,6.8),STEEL)
+		for z in [-2.6,2.6]:
+			m.beam(top-Vector3.UP*2,top+Vector3.BACK*z,0.22,0.22,STEEL)
+	for z in [-58.6,-53.4]:
+		var prev := Vector3.ZERO
+		for j in 13:
+			var x := (j-6)*5.0
+			var cable := Vector3(x,14.24+x*4.0/30.0-1.6*sin(PI*j/12.0),z)
+			if j>0:
+				m.beam(prev,cable,0.074,0.074,Color("2a3947"))
+			if (j==5 and z<-56) or (j==9 and z>-56):
+				var cabin := cable-Vector3.UP*2.47
+				m.beam(cable,cabin,0.15,0.15,STEEL)
+				m.box(cabin,Vector3(2.55,2.24,2.03),RED)
+				m.box(cabin+Vector3.UP*0.27,Vector3(2.59,1.19,2.07),Color("1d394d"))
+				for dx in [-1.22,0,1.22]:
+					m.box(cabin+Vector3(dx,0.26,0),Vector3(0.12,1.27,2.1),RED)
+				m.box(cabin+Vector3.UP*1.18,Vector3(2.64,0.13,2.12),WHITE)
+			prev = cable
+
+
+func ridges(m: RefCounted) -> void:
+	# The high snowfields sit behind a second range, then a lower, darker spur.
+	rng.seed = 60917
+	for layer in 3:
+		var radius: float = [532.0,328.0,182.0][layer]
+		var steps := 206 if layer<2 else 104
+		var rows := 21 if layer<2 else 8
+		var grid: Array[PackedVector3Array] = []
+		for j in steps+1:
+			var col := PackedVector3Array()
+			for k in rows+1:
+				var f := 2.0*(j+rng.randf_range(-0.27,0.27))/steps-1.0
+				var a := f+0.63*f*f*f
+				var t := k/float(rows)
+				if k>0 and k<rows:
+					t += rng.randf_range(-0.29,0.29)/rows
+				# Fold the ridge down each flank, opening broad diagonal gullies.
+				var drift := (1.0-t)*0.162*sin(7.3*a+layer)
+				var lift := _elevation(a+drift,layer)+rng.randf_range(-0.0035,0.0035)
+				if layer>0:
+					# Keep the road and approaching traffic visible through the pass.
+					var valley := smoothstep(16.0,62.0,absf(sin(a))*radius)
+					lift = lerpf(-0.055,lift,valley)
+				var r := radius*(0.62+0.38*t)
+				var y := lerpf(-0.08,lift,t)*radius
+				col.append(Vector3(sin(a)*r,y,-cos(a)*r))
+			grid.append(col)
+		_surface(m,grid,Color(layer*0.5,0,0),false)
+
+
+func _elevation(a: float, layer: int) -> float:
+	if layer==2:
+		return 0.068+0.138*absf(a)+0.027*sin(a*12.0)+0.009*cos(a*39.0)
+	var h := 0.112+0.043*sin(11*a+layer)+0.29*smoothstep(0.42,1.0,absf(a))
+	for peak: Vector3 in RANGES[layer]:
+		h = maxf(h,peak.y-absf(a-peak.x)*peak.z)
+	return h+0.009*sin(47*a+layer)+0.003*cos(124*a)
+
+
+func _surface(m: RefCounted, rows: Array[PackedVector3Array], tint: Color, flip: bool) -> void:
+	# Indexed grid and smooth tangents keep long snowfields continuous.
+	var stride := rows[0].size()
+	for i in rows.size():
+		var prev := rows[maxi(0,i-1)]
+		var next := rows[mini(rows.size()-1,i+1)]
+		for j in stride:
+			var a := next[j]-prev[j]
+			var b := rows[i][mini(stride-1,j+1)]-rows[i][maxi(0,j-1)]
+			var n := a.cross(b).normalized()
+			var k: int = m.verts.size()
+			m.verts.append(rows[i][j])
+			m.normals.append(-n if flip else n)
+			m.colours.append(tint)
+			if i>0 and j>0:
+				if flip:
+					m.indices.append_array([k-stride-1,k-1,k,k-stride-1,k,k-stride])
+				else:
+					m.indices.append_array([k-stride-1,k,k-1,k-stride-1,k-stride,k])

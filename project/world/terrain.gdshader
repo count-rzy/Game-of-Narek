@@ -5,6 +5,7 @@ uniform sampler2D soil : source_color, filter_linear_mipmap_anisotropic, repeat_
 uniform sampler2D cliff : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 local_pos;
 varying float material;
+uniform bool winter;
 uniform sampler2D stone_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 void vertex() {
 	local_pos = VERTEX;
@@ -14,12 +15,36 @@ void vertex() {
 }
 void fragment() {
 	vec3 tint = COLOR.rgb;
-	if (material<0.2) {
+	if (winter && material<0.2) {
+		// Choose dominant projections by slope. Rock striations wrap around
+		// ledges instead of stretching across the faces parallel to the road.
+		vec3 n = normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+		vec3 w = n*n;
+		w *= w;
+		w /= max(0.001,w.x+w.y+w.z);
+		vec3 p = local_pos*vec3(0.19,0.25,0.19);
+		float grain = texture(cliff,p.zy).r*w.x+texture(cliff,p.xz).r*w.y+texture(cliff,p.xy).r*w.z;
+		vec2 yz = texture(stone_normal,p.zy).xy*2.0-1.0;
+		vec2 xy = texture(stone_normal,p.xy).xy*2.0-1.0;
+		vec3 bump = vec3(xy.x,xy.y,0.0)*w.z+vec3(0.0,yz.y,yz.x)*w.x;
+		float frost = smoothstep(0.19,0.57,n.y+1.3*(grain-0.09)+0.44*bump.y);
+		vec3 shale = (0.012+grain*0.81)*vec3(0.55,0.70,0.91);
+		ALBEDO = mix(shale,vec3(0.53,0.66,0.82),frost)*mix(0.60,1.0,smoothstep(0.0,2.4,local_pos.y));
+		NORMAL = normalize(mat3(VIEW_MATRIX)*(n+bump*mix(0.91,0.21,frost)));
+	} else if (material<0.2) {
 		vec2 uv = vec2(local_pos.z+local_pos.x*0.45,-local_pos.y+local_pos.z*0.11)*0.23;
 		vec3 rock = mix(texture(cliff,uv).rgb,texture(cliff,local_pos.xy*0.27).rgb,0.42);
 		vec2 bump = texture(stone_normal,uv).xy*2.0-1.0;
 		NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(0.0,bump.y,bump.x)*0.63);
 		ALBEDO = rock*vec3(1.12,1.02,0.96)*(0.46+0.76*smoothstep(0.0,4.0,local_pos.y));
+	} else if (winter && material<0.7) {
+		float detail = texture(soil,local_pos.xz*0.25).g;
+		float drift = texture(soil,local_pos.xz*vec2(0.12,0.04)).r;
+		float rim = smoothstep(0.03,0.86,local_pos.y);
+		float edge = smoothstep(5.7,6.7,abs(local_pos.x)+0.4*detail);
+		ALBEDO = tint*(vec3(0.51,0.57,0.68)+0.12*rim+detail*0.75+drift*0.56)*(0.63+0.37*edge);
+		vec2 grain = texture(stone_normal,local_pos.xz*0.68).xy*2.0-1.0;
+		NORMAL = normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(grain.x,0.0,grain.y)*0.23);
 	} else if (material < 0.7) {
 		vec3 mulch = texture(soil,local_pos.xz*0.25).rgb;
 		float edge = smoothstep(5.7,12.0,abs(local_pos.x));

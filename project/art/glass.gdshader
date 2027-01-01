@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded;
+#include "reflect.gdshaderinc"
 uniform sampler2D pines : source_color, filter_linear_mipmap, repeat_enable;
 uniform float travel;
 uniform bool indoor = false;
@@ -12,16 +13,24 @@ void fragment() {
 	vec3 ray = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
 	float h = smoothstep(0.92,roof_height,panel.y);
 	float edge = abs(panel.x);
-	float horizon = 0.36+0.62*h;
-	float slide = mix(panel.x,panel.z,step(0.79,edge));
-	vec2 uv = vec2(1.15*slide+ray.x*0.8+sign(panel.x)*travel,1.08-h*0.84-edge*0.45);
-	float trees = texture(pines,uv).a*smoothstep(0.2,0.73,edge);
-	vec3 reflection = mix(vec3(0.077,0.127,0.15),vec3(0.025,0.047,0.067),h);
-	reflection += vec3(0.12,0.075,0.042)*smoothstep(0.31,0.84,-panel.x);
-	ALBEDO = reflection*(1.0-0.66*trees)*horizon + vec3(0.003,0.005,0.008);
 	if (indoor) {
 		float strip = smoothstep(0.95,1.0,cos(ray.x*14.0+ray.z*5.0+panel.z));
 		ALBEDO = vec3(0.012,0.028,0.044)*(1.0+h)+vec3(0.135,0.181,0.215)*strip;
+	} else if (route!=0) {
+		// Give the low-poly backlight a continuous, gently bowed reflection.
+		if (panel.z>0.63 && edge<0.75) {
+			ray = normalize(vec3(ray.x+panel.x*1.08,ray.y*0.4-0.27+h*0.46-edge*edge*0.26,ray.z));
+		}
+		vec3 scene = reflected_landscape(ray,travel,pines);
+		ALBEDO = vec3(0.008,0.014,0.026)+scene*vec3(0.107,0.127,0.154)*(0.62+0.38*h);
+	} else {
+		float horizon = 0.36+0.62*h;
+		float slide = mix(panel.x,panel.z,step(0.79,edge));
+		vec2 uv = vec2(1.15*slide+ray.x*0.8+sign(panel.x)*travel,1.08-h*0.84-edge*0.45);
+		float trees = texture(pines,uv).a*smoothstep(0.2,0.73,edge);
+		vec3 reflection = mix(vec3(0.077,0.127,0.15),vec3(0.025,0.047,0.067),h);
+		reflection += vec3(0.12,0.075,0.042)*smoothstep(0.31,0.84,-panel.x);
+		ALBEDO = reflection*(1.0-0.66*trees)*horizon + vec3(0.003,0.005,0.008);
 	}
 	if (panel.z>0.66 && abs(panel.x)<0.67 && roof_height<1.45) {
 		float heater = smoothstep(0.94,1.0,cos(panel.z*56.0))*(1.0-smoothstep(0.004,0.014,abs(dFdx(panel.x))));

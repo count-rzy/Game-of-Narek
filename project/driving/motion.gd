@@ -9,7 +9,7 @@ const PULL := [0.0, 7.25, 6.6, 5.65, 4.6, 3.65]
 const GRIP := 14.5
 const BRAKE_FORCE := 10.9
 
-var path := Profile.new()
+var path: Profile
 var x := 2.4
 var distance := 0.0
 var speed := 0.0
@@ -46,6 +46,12 @@ var gearing := 1.0
 var speed_limit := MAX_SPEED
 
 
+func _init(route := Profile.ALPINE) -> void:
+	path = Profile.new(route)
+	if route==Profile.JAPAN:
+		x = -path.lane
+
+
 func configure(equipment: Dictionary, finish := 2) -> void:
 	torque = Catalog.value(equipment,"engine")
 	brake_gain = Catalog.value(equipment,"brakes")
@@ -78,6 +84,8 @@ func _powertrain(dt: float, gas: bool, brake: bool) -> void:
 		drive *= 0.18
 	var drag := 0.37+0.00105*speed*speed+0.7*(1.0-throttle)
 	var stopping := brake_pressure*BRAKE_FORCE*brake_gain*(1.0-0.24*shoulder)
+	if path.route==Profile.WINTER:
+		stopping *= 0.76
 	var gravel := shoulder*(0.8+0.21*speed)
 	speed = clampf(speed+dt*(drive-drag-stopping-gravel-9.81*grade),0.0,speed_limit)
 
@@ -87,7 +95,7 @@ func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
 	grade = Profile.slope(path.rise,t)
 	var slope := Profile.slope(path.bend,t)
 	var offset := x-Profile.sample(path.bend,t)
-	shoulder = smoothstep(Profile.WIDTH-HALF_CAR-0.32,Profile.EDGE-HALF_CAR,absf(offset))
+	shoulder = smoothstep(path.width-HALF_CAR-0.32,path.edge-HALF_CAR,absf(offset))
 	var v0 := speed
 	var side0 := lateral
 	_powertrain(dt,gas,brake)
@@ -97,12 +105,14 @@ func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
 	var winding := 4.8-1.55*ratio if turn!=0 else 6.6
 	steer = move_toward(steer,clampf(turn,-1,1),dt*winding)
 	var angle := lerpf(0.68,0.225,sqrt(ratio))*steer
-	var assist := atan(slope)*0.42*(1.0-absf(steer)*0.45)
+	var assist := atan(slope)*(0.62 if path.route==Profile.JAPAN else 0.42)*(1.0-absf(steer)*0.45)
 	var target := -(angle+assist)*minf(speed/2.2,1.0)
 	heading = lerpf(heading,target,1.0-exp(-dt*(12.0-3.4*ratio)))
 	# Reserve part of the tyre grip for braking. The chassis can point into a
 	# corner before the velocity vector catches up, especially on gravel.
 	var grip := GRIP*tire_gain*(1.0-0.45*shoulder)*(1.0-0.29*brake_pressure)*(1.0-0.21*damage)
+	if path.route==Profile.WINTER:
+		grip *= 0.78
 	lateral = move_toward(lateral,-sin(heading)*speed,grip*dt)
 	lateral = clampf(lateral,-speed*0.69,speed*0.69)
 	var sideways := (side0+lateral)*0.5
@@ -114,7 +124,7 @@ func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
 	# counter-steering recovers control immediately without a sticky edge.
 	t = path.locate(distance)
 	var centre := Profile.sample(path.bend,t)
-	var limit := Profile.EDGE-HALF_CAR
+	var limit := path.edge-HALF_CAR
 	wall_speed = 0.0
 	if absf(x-centre)<limit-0.38:
 		rubbing = false

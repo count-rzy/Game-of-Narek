@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "dent.gdshaderinc"
+uniform int route = 0;
 uniform bool lamps = false;
 uniform int lens_type = 0;
 uniform float braking = 0.0;
@@ -22,6 +23,11 @@ void fragment() {
 	float strip = 0.5+0.5*sin(local.y*46.0+sin(local.x*0.6));
 	ALBEDO *= mix(1.0,0.59+0.36*strip,bright);
 	EMISSION = bright*rim*(0.075+0.22*strip)*vec3(0.83,0.91,1.0)*(1.0-bent);
+	if (route!=0 && !lamps) {
+		vec3 tint = route==1 ? vec3(0.61,0.81,1.0) : vec3(1.0,0.55,0.25);
+		float glint = 1.0-smoothstep(0.008,0.12,abs(ray.y+0.16*ray.x-0.12));
+		EMISSION = bright*(1.0-bent)*tint*(rim*(0.06+0.24*strip)+0.29*glint);
+	}
 	ROUGHNESS = mix(0.49-0.27*bright,0.81,bent);
 	METALLIC = 0.23+0.49*bright;
 	if(lamps) {

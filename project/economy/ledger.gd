@@ -2,6 +2,7 @@ extends RefCounted
 ## The balance is credited during driving. The result screen is read-only.
 const Store = preload("profile_store.gd")
 const Catalog = preload("../garage/catalog.gd")
+const Profile = preload("../world/profile.gd")
 const FAST_KMH := 110.0
 const FAST_SECONDS := 3.0
 const PASS_REWARD := 3
@@ -31,6 +32,7 @@ var save_failed := false
 var owned := []
 var installed := Catalog.valid_fit([], {})
 var restoration := 0
+var route := Profile.ALPINE
 var runs := 0
 var lost := 0
 var active := false
@@ -68,11 +70,14 @@ func open(prefix: String) -> void:
 		installed = Catalog.valid_fit(owned,data.get("installed",{}))
 		restoration = data.get("finish",0)
 		runs = data.get("runs",0)
+		var selected = data.get("route",Profile.ALPINE)
+		if selected is int and selected>=0 and selected<Profile.NAMES.size():
+			route = selected
 
 
 func save() -> bool:
 	if store:
-		save_failed = not store.write(balance-(earned if active else 0),left,right,owned,installed,restoration,runs)
+		save_failed = not store.write(balance-(earned if active else 0),left,right,owned,installed,restoration,runs,route)
 	return not save_failed
 
 

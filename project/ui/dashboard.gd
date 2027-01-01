@@ -6,6 +6,7 @@ signal garage
 signal fix_car
 
 const Ledger = preload("../economy/ledger.gd")
+const Profile = preload("../world/profile.gd")
 const RED := Color("ff7355")
 var ledger: Ledger
 
@@ -206,7 +207,7 @@ func _draw() -> void:
 		draw_rect(Rect2(dial+Vector2(-83+i*8.4,28),Vector2(6,7)),color if i<state.revs*20 else BORDER)
 	if state.elapsed==0.0 and not paused:
 		var info := "Удерживайте ГАЗ для старта" if OS.get_name()=="Android" else "W A S D   /   стрелки   •   Пробел — тормоз"
-		var hint := bar+Vector2(160,107)
+		var hint := dial-Vector2(0,80)
 		_panel(Rect2(hint-Vector2(210,23),Vector2(420,46)),INK,Color.TRANSPARENT,12)
 		_text(hint+Vector2(0,6),info,18,WHITE,true)
 	if ledger.notice_time>0:
@@ -252,7 +253,7 @@ func _summary() -> void:
 	var o := Vector2(safe.position.x+34,size.y*0.5-278)
 	draw_rect(Rect2(Vector2.ZERO,size),Color(0.018,0.03,0.045,0.22))
 	_panel(Rect2(o,Vector2(402,562)),Color("10191ff5"),Color("ffffff20"),22)
-	_text(o+Vector2(25,36),"N A R E K    /    ГОРНЫЙ ПЕРЕВАЛ",14,AMBER,false,true)
+	_text(o+Vector2(25,36),"N A R E K    /    "+Profile.NAMES[state.path.route].to_upper(),14,AMBER,false,true)
 	_text(o+Vector2(24,82),ledger.result if results else "Пауза",34,RED if ledger.result=="Авария" else WHITE,false,true)
 	_text(o+Vector2(26,115),_distance()+"    /    "+_time(),19,SOFT)
 	draw_line(o+Vector2(24,137),o+Vector2(376,137),BORDER,1)

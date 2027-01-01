@@ -1,6 +1,7 @@
 extends Node3D
 
 const Road = preload("world/road.gd")
+const Profile = preload("world/profile.gd")
 const Coupe = preload("art/coupe.gd")
 const Motion = preload("driving/motion.gd")
 const Dashboard = preload("ui/dashboard.gd")
@@ -33,7 +34,7 @@ var profile_path := "user://narek_"
 var ledger := Ledger.new()
 var traffic := Traffic.new()
 var motion := Motion.new()
-var road := Road.new()
+var road: Road
 var car := Coupe.new()
 var camera := Camera3D.new()
 var hud := Dashboard.new()
@@ -44,11 +45,15 @@ var camera_gap := 0.0
 var reported_moving := false
 var reported_steering := false
 var reported_braking := false
+var default_aa: Viewport.ScreenSpaceAA
 
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
+	default_aa = get_viewport().screen_space_aa
 	ledger.open(profile_path)
+	shop.route = ledger.route
+	road = Road.new(shop.route)
 	add_child(road)
 	add_child(traffic)
 	add_child(car)
@@ -157,6 +162,7 @@ func enter_garage() -> void:
 	_reset_crash()
 	stopped = true
 	in_garage = true
+	_route_visuals(Profile.ALPINE)
 	sound.set_mode("garage")
 	hud.clear_input()
 	hud.hide()
@@ -193,6 +199,17 @@ func _zoom(enabled: bool) -> void:
 	studio.frame(shop.size,shop.center,shop.center-shop.safe.position.x)
 
 
+func _route_visuals(route: int) -> void:
+	if route==Profile.ALPINE:
+		get_viewport().screen_space_aa = default_aa
+	elif RenderingServer.get_current_rendering_method()!="gl_compatibility":
+		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if OS.has_feature("mobile") else Viewport.SCREEN_SPACE_AA_SMAA
+	for material in [car.glass,car.rust,car.chrome,car.brake]:
+		material.set_shader_parameter("route",route)
+	for other in traffic.vehicles:
+		other.panes.set_shader_parameter("route",route)
+
+
 func restart() -> void:
 	if crash_active:
 		return
@@ -200,14 +217,21 @@ func restart() -> void:
 	in_garage = false
 	shop.close()
 	studio.hide()
+	if road.route!=shop.route:
+		road.free()
+		road = Road.new(shop.route)
+		add_child(road)
+		ledger.route = shop.route
+		ledger.save()
 	road.show()
 	traffic.show()
 	hud.show()
 	camera.make_current()
 	ledger.begin()
+	_route_visuals(road.route)
 	car.equip(ledger.installed,ledger.restoration,false)
-	traffic.reset()
-	motion = Motion.new()
+	traffic.reset(road.route)
+	motion = Motion.new(road.route)
 	motion.configure(ledger.installed,ledger.restoration)
 	sound.new_drive(motion,ledger)
 	stopped = false
@@ -225,6 +249,7 @@ func _report_drive_frame(paint: String) -> void:
 		await RenderingServer.frame_post_draw
 	if not in_garage:
 		print("NAREK_ROAD_VISIBLE ",paint)
+		print("NAREK_ROUTE_VISIBLE ",road.route," ",paint)
 
 
 func _physics_process(dt: float) -> void:
@@ -270,6 +295,7 @@ func _update_scene(dt: float, instant: bool) -> void:
 	var local_z := road.follow(motion.distance)
 	traffic.sync(road.origin,motion.distance)
 	var pos := Vector3(motion.x,motion.path.height_at(motion.distance),local_z)
+	road.weather_at(pos,motion.distance,dt)
 	car.position = pos
 	car.rotation = Vector3(atan(motion.grade),motion.heading,0.0)
 	var ratio := motion.speed/motion.speed_limit
@@ -294,10 +320,21 @@ func _update_scene(dt: float, instant: bool) -> void:
 		var impulse := ledger.impact_time*ledger.impact_time
 		camera.position.x += sin(ledger.impact_time*67)*impulse*0.22
 		camera.rotation.z += ledger.impact_side*impulse*0.064
+	_keep_camera_on_street()
 	# Keep the horizontal field of view usable on tall displays and tablets.
 	var aspect := get_viewport().get_visible_rect().size.aspect()
 	camera.fov = 56.5+ratio*9.5+maxf(0,1.63-aspect)*18.0
 	hud.present(motion,stopped)
+
+
+func _keep_camera_on_street() -> void:
+	# At full steering lock the trailing camera can swing beyond the kerb
+	# while the car is still on the street, straight into a column.
+	if road.route!=Profile.JAPAN:
+		return
+	var centre := road.path.centre(road.origin*Profile.SPAN-camera.position.z)
+	var limit := road.path.width-0.22
+	camera.position.x = clampf(camera.position.x,centre-limit,centre+limit)
 
 
 func _reset_crash() -> void:
@@ -347,7 +384,8 @@ func _animate_crash(dt: float) -> void:
 	# Deflect away from the impact, never drive forward into the stopped traffic car.
 	var shift := -crash_sign*slide*(0.73 if crash_wall else 0.52)
 	var centre := motion.path.centre(motion.distance)
-	var x := clampf(crash_origin.x+shift,centre-4.30,centre+4.30)
+	var limit := motion.path.edge-Motion.HALF_CAR-0.35
+	var x := clampf(crash_origin.x+shift,centre-limit,centre+limit)
 	var back := slide*(0.48 if crash_wall else 1.10)
 	car.position = Vector3(x,crash_origin.y+maxf(0.0,0.10*recoil),crash_origin.z+back)
 	car.rotation = crash_rotation+Vector3(0.025*recoil,crash_yaw*settle+crash_sign*0.07*recoil,0.0)
@@ -356,6 +394,7 @@ func _animate_crash(dt: float) -> void:
 	var shift_camera := Vector3(shift*0.61,0.65*settle,back+0.85*settle)
 	var shake := Vector3(sin(62*t),sin(83*t)*0.56,sin(51*t)*0.46)*0.15*crash_speed*impulse
 	camera.position = crash_camera_origin+shift_camera+shake
+	_keep_camera_on_street()
 	camera.rotation = crash_camera_rotation+Vector3(-0.043*settle,crash_yaw*0.13*settle,crash_sign*0.055*recoil)
 	camera.fov = crash_camera_fov+4.2*settle
 	# Let the visible traffic coast away in the cinematic, with no simulation or payout.
