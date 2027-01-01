@@ -25,14 +25,14 @@ void fragment() {
 	float snowline = smoothstep(16.0,86.0,mountain.y+cloud*16.0);
 	float ice = smoothstep(0.64,0.80,n.y+relief*1.45+0.046*snowline-0.16*near_range);
 	vec3 slate = vec3(0.038,0.059,0.10)*(0.44+3.8*shale+2.1*seams+scree);
-	vec3 snow = vec3(0.60,0.71,0.93)*clamp(0.72+0.81*relief+scree,0.53,1.0);
+	vec3 snow = vec3(0.60,0.67,0.74)*clamp(0.72+0.81*relief+scree,0.53,1.0);
 	vec3 surface = mix(slate,snow,ice);
 	// A cold band of haze settles in the valley, clear air above the snowline.
 	float mist = (1.0-smoothstep(2.0,57.0,mountain.y+28.0*cloud-15.0))*(1.0-0.6*near_range);
 	ALBEDO = surface*(1.0-0.28*mist);
 	float peaks = smoothstep(48.0,127.0,mountain.y+cloud*13.0);
 	float alpenglow = peaks*(0.26+0.74*max(0.0,-n.x))*ice;
-	EMISSION = vec3(0.115,0.19,0.325)*mist+vec3(0.63,0.25,0.095)*alpenglow;
+	EMISSION = vec3(0.09,0.13,0.18)*mist+vec3(0.28,0.16,0.095)*alpenglow;
 	vec3 bump = vec3(1.7*(seams-shale),relief,0.0)*(1.0-0.56*ice);
 	NORMAL = normalize(mat3(VIEW_MATRIX)*(n+bump));
 	ROUGHNESS = 0.95;

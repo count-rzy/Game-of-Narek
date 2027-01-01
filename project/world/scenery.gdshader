@@ -24,10 +24,10 @@ void fragment() {
 		if (COLOR.a<0.15) {
 			float edge = pow(1.0-abs(dot(VIEW,NORMAL)),1.6);
 			ALBEDO *= 0.18;
-			EMISSION = vec3(2.7,0.68,0.053)*ribs*(1.0-0.62*edge);
+			EMISSION = vec3(1.45,0.51,0.14)*ribs*(1.0-0.62*edge);
 		} else {
 			float lamp = 0.5+0.23*sin(local.y*2.43)+0.17*sin(local.z*2.9);
-			EMISSION = vec3(1.6,0.62,0.09)*lamp;
+			EMISSION = vec3(0.86,0.43,0.16)*lamp;
 		}
 	} else {
 		vec3 axis = abs(normalize(local_normal));
@@ -69,6 +69,14 @@ void fragment() {
 		float pattern=sample_surface_color(uv,kind);
 		float grit=mix(1.0,0.62+0.76*pattern,contrast*fade);
 		ALBEDO *= grit;
+		// Real surfaces weather unevenly: darker damp bases and broad mottling.
+		float age=texture(noise_map,uv*0.17+vec2(0.7,0.12)).r;
+		float stains=smoothstep(0.27,0.71,age);
+		float wet_base=(1.0-smoothstep(0.1,1.15,local.y))*0.21;
+		if ((street || winter) && local.y>0.1 && !rail && abs(local.x)>4.8) {
+			ALBEDO *= (0.80+0.26*stains)*(1.0-wet_base);
+			ROUGHNESS=max(ROUGHNESS,0.72);
+		}
 		AO=mix(1.0,mat.a,0.86*fade);
 		ROUGHNESS=clamp(mix(rough_min,mat.b,0.66*fade),rough_min,0.97);
 		METALLIC=metal;

@@ -58,3 +58,11 @@ Normal Y, Roughness, AO. Мипы, защитные поля и затухани
 лёгкий атлас. Мансарды, каменная кладка, карнизы и криволинейные крыши домов
 созданы процедурно в существующих сценариях маршрутов; исходные PBR-материалы
 и их лицензии не изменены.
+
+## Realism preview (отдельная ветка)
+
+Новая геометрия скал — настоящие сканы Poly Haven под CC0: [Rock 09](https://polyhaven.com/a/rock_09) и [Rock 05](https://polyhaven.com/a/rock_05). Исходные glTF получены с официального API; контрольные MD5 проверены. Blender свёл сетки до 350 и 550 треугольников с нормалями для существующей пакетной геометрии с текстурой Rock Face. Скрипт воспроизведения: `qa/bake_rock_meshes.py`.
+
+Хвоя и кора: [Pine Tree 01](https://polyhaven.com/a/pine_tree_01), Rico Cilliers и Rob Tuytel, CC0. Использованы исходные карты twig diffuse/alpha и bark diffuse, собранные в два атласа по 512 px. Дальний LOD — два настоящих рендера исходных моделей [Pine Sapling Small](https://polyhaven.com/a/pine_sapling_small), CC0, в Blender Cycles; `qa/bake_pine_impostors.py` + `qa/pack_real_foliage.py`. Исходные тяжёлые модели не входят в APK.
+
+Кузов: фотоматериал [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02), Rob Tuytel, CC0. Normal XY, roughness и полученная из исходной хромы маска коррозии упакованы в `car_corrosion.png` (1024 px). `qa/pack_car_corrosion.py` воспроизводит упаковку. Маска обнуляется при реставрации: окраска, уровень отделки и повреждения сохраняются.

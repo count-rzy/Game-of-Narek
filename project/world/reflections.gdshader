@@ -70,5 +70,5 @@ void fragment() {
 	vec2 border = min(uv,1.0-uv);
 	confidence *= smoothstep(0.0,0.05,min(border.x,border.y))*(1.0-smoothstep(21.0,43.0,-VERTEX.z));
 	ALBEDO = textureLod(scene,uv,0.0).rgb;
-	ALPHA = confidence*film*(winter ? 0.24 : 0.42);
+	ALPHA = confidence*film*(winter ? 0.18 : 0.29);
 }

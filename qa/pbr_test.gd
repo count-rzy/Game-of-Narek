@@ -4,6 +4,7 @@ const Sector = preload("res://world/sector.gd")
 const Coupe = preload("res://art/coupe.gd")
 const Batch = preload("res://art/mesh_builder.gd")
 const Conifer = preload("res://world/conifer.gd")
+const RockScan = preload("res://world/rock_scan.gd")
 const Catalog = preload("res://garage/catalog.gd")
 var failed := false
 
@@ -21,6 +22,7 @@ func run() -> void:
 	check(packed.get_size()==Vector2(1024,512) and color.get_size()==Vector2(1024,512),"mobile atlas size")
 	for route in [Profile.ALPINE,Profile.WINTER,Profile.JAPAN]:
 		var sector := Sector.new(route)
+		check(sector.vegetation.get_shader_parameter("crowns")==preload("res://art/terrain/pine_impostors.png"),"photographic pine impostor LOD")
 		for material in [sector.paint,sector.ground,sector.forest_floor]:
 			check(material.get_shader_parameter("surface_pbr")==packed,"PBR resource bound")
 			check(material.get_shader_parameter("surface_color")==color,"color resource bound")
@@ -29,6 +31,7 @@ func run() -> void:
 	root.add_child(car)
 	await process_frame
 	check(car.wheels.size()==4,"all four wheels")
+	check(car.rust.get_shader_parameter("corrosion")==preload("res://art/terrain/car_corrosion.png"),"real corrosion map bound")
 	for wheel in car.wheels:
 		var mesh := wheel.get_child(0) as MeshInstance3D
 		var data := mesh.mesh.surface_get_arrays(0)
@@ -51,9 +54,18 @@ func run() -> void:
 		check(v.is_finite() and absf(v.x)<1.10 and v.y<1.46 and v.z>-2.4 and v.z<2.4,"finite geometry within original silhouette envelope")
 	var tree:=Batch.new()
 	Conifer.grow(tree,Vector3.ZERO,10.0,true,750)
-	check(tree.verts.size()>1000 and tree.verts.size()<1800,"bounded spatial bough mesh")
+	print("TREE_VERTICES ",tree.verts.size())
+	check(tree.verts.size()>1000 and tree.verts.size()<2300,"bounded spatial bough mesh")
 	check(tree.uvs.size()==tree.verts.size(),"all bough vertices have UVs")
-	check(preload("res://art/terrain/spruce_bough.png").get_size()==Vector2(512,512),"bounded branch atlas")
+	check(preload("res://art/terrain/pine_bough_real.png").get_size()==Vector2(512,512),"bounded photographic branch atlas")
+	check(preload("res://art/terrain/pine_bark_real.jpg").get_size()==Vector2(512,512),"bounded bark map")
+	var rock := Batch.new()
+	RockScan.append(rock,Vector3.ZERO,3.0,4.5,81,Color.WHITE)
+	check(rock.verts.size()>=170 and rock.verts.size()<300,"real scan mobile vertices")
+	check(rock.indices.size()>=1050 and rock.indices.size()<=1650,"bounded scan triangles")
+	check(rock.normals.size()==rock.verts.size(),"all scan normals")
+	for v: Vector3 in rock.verts:
+		check(v.is_finite() and v.y>=-0.001 and v.y<=4.501,"bounded rock scan")
 	car.queue_free()
 	await process_frame
 	if not failed: print("PBR_TEST_OK")

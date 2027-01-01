@@ -45,13 +45,17 @@ func _ready() -> void:
 			_make_wheel(Vector3(side*0.861,0.348,z),side)
 	_tail(body,detail,lights)
 	_nose(body,detail)
+	# A shallow curved fascia wraps around the quarter panels instead of ending in a flat plate.
+	for part in [body,detail,lights]:
+		_curve_fascia(part)
 	# More convincing rolled body surfaces, with hard panel and bumper edges.
-	body.smooth_normals(0.68)
-	windows.smooth_normals(0.58)
+	body.smooth_normals(0.63)
+	windows.smooth_normals(0.55)
 	glass.shader = preload("glass.gdshader")
 	glass.set_shader_parameter("pines",preload("terrain/conifers.png"))
 	rust.shader = preload("rust.gdshader")
 	rust.set_shader_parameter("forest",preload("terrain/conifers.png"))
+	rust.set_shader_parameter("corrosion",preload("terrain/car_corrosion.png"))
 	chrome.shader = preload("trim.gdshader")
 	brake.shader = chrome.shader
 	brake.set_shader_parameter("lamps",true)
@@ -70,6 +74,20 @@ func _ready() -> void:
 	soft.shader = preload("contact.gdshader")
 	shade.material_override = soft
 	add_child(shade)
+
+
+func _curve_fascia(m: RefCounted) -> void:
+	for i in m.verts.size():
+		var p: Vector3=m.verts[i]
+		# The central plate and emblems remain stationary; sweep begins at the lamps.
+		var blend := smoothstep(1.82,2.24,absf(p.z))
+		var edge := smoothstep(0.24,0.91,absf(p.x))
+		var offset := 0.056*edge*edge*blend
+		p.z-=signf(p.z)*offset
+		m.verts[i]=p
+		var n: Vector3=m.normals[i]
+		n.x+=signf(p.x)*edge*blend*absf(n.z)*0.15
+		m.normals[i]=n.normalized()
 
 
 func _tail(body: RefCounted, m: RefCounted, lights: RefCounted) -> void:

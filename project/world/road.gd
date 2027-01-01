@@ -3,6 +3,7 @@ extends Node3D
 const Batch = preload("../art/mesh_builder.gd")
 const Profile = preload("profile.gd")
 const Conifer = preload("conifer.gd")
+const RockScan = preload("rock_scan.gd")
 const Sector = preload("sector.gd")
 const Winter = preload("winter.gd")
 const Japan = preload("japan.gd")
@@ -124,7 +125,7 @@ func _sky() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.71
+	env.ambient_light_energy = 0.63
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 0.99
 	env.fog_enabled = true
@@ -137,8 +138,8 @@ func _sky() -> void:
 	world.environment = env
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("ffcf98")
-	sun.light_energy = 2.42
+	sun.light_color = Color("ffe4c4")
+	sun.light_energy = 1.90
 	sun.light_angular_distance = 0.48
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -148,38 +149,38 @@ func _sky() -> void:
 		env.glow_enabled = true
 		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 		env.glow_hdr_threshold = 1.14
-		env.glow_intensity = 0.26 if route==Profile.WINTER else 0.45
+		env.glow_intensity = 0.14 if route==Profile.WINTER else 0.26
 		env.glow_strength = 1.05
 		env.adjustment_enabled = true
 		env.adjustment_contrast = 1.045
-		env.adjustment_saturation = 1.06
+		env.adjustment_saturation = 0.91
 		sun.shadow_blur = 1.4
 		sun.directional_shadow_max_distance = 76.0
 		sun.directional_shadow_split_1 = 0.30
 		sun.directional_shadow_blend_splits = true
 	if route==Profile.WINTER:
-		env.fog_light_color = Color("a5c4e9")
+		env.fog_light_color = Color("b6c5d3")
 		env.fog_light_energy = 0.59
 		env.fog_density = 0.00112
 		env.ambient_light_energy = 0.53
-		env.tonemap_exposure = 0.82
-		sun.light_color = Color("ffd1a1")
+		env.tonemap_exposure = 0.78
+		sun.light_color = Color("f9e8d5")
 		sun.light_specular = 0.26
-		sun.light_energy = 3.3
+		sun.light_energy = 2.28
 		sun.rotation_degrees = Vector3(-15.4,-155,0)
 	elif route==Profile.JAPAN:
-		env.fog_light_color = Color("ffaf6e")
+		env.fog_light_color = Color("d2a68a")
 		env.fog_light_energy = 0.64
 		env.fog_sun_scatter = 0.085
 		env.fog_density = 0.00245
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_color = Color("a29cce")
+		env.ambient_light_color = Color("aaa4b2")
 		env.ambient_light_sky_contribution = 0.20
 		env.ambient_light_energy = 0.51
 		env.tonemap_exposure = 0.88
-		sun.light_color = Color("ffba63")
+		sun.light_color = Color("ffd4a5")
 		sun.light_specular = 0.65
-		sun.light_energy = 4.45
+		sun.light_energy = 2.65
 		sun.rotation_degrees = Vector3(-6.65,174.55,0)
 	add_child(sun)
 	if route!=Profile.ALPINE and RenderingServer.get_current_rendering_method()!="gl_compatibility":
@@ -216,29 +217,68 @@ func _ridges() -> void:
 		dusk.set_shader_parameter("noise_map",clouds_texture)
 		skyline = m.bake(self,"Fuji",dusk,false)
 		return
-	for side in [-1,1]:
-		for layer in 2:
-			var a := Vector3.ZERO
-			var b := Vector3.ZERO
-			for j in range(-6,28):
-				var z := j*-35.0
-				var base := Vector3(side*32, -3,z)
-				var crest := Vector3(side*(90+layer*95+rng.randf_range(-12,12)),rng.randf_range(12,32)+layer*37,z)
-				if j>-6:
-					var c := Color("646954") if layer==0 else Color("636473")
-					m.face(a,base,crest,b,c)
-				a=base
-				b=crest
-	for layer in 3:
-		var old := Vector3.ZERO
-		for j in range(-96,97):
-			var elevation := 46.0+sin(j*0.17+layer*3.0)*16.0+sin(j*0.54)*4.1
-			var detail := sin(float(j*73+layer*61))*3.9
-			var peak := Vector3(5*j,elevation+detail+layer*38.0,-620-layer*90)
-			if j>-96:
-				m.face(Vector3(old.x,-3,old.z),Vector3(peak.x,-3,peak.z),peak,old,Color("596574"))
-			old=peak
-	skyline = m.bake(self,"Highlands",Batch.paint(),false)
+	# Continuous, eroded slopes with genuine volume replace giant flat polygon walls.
+	var mountain_noise := FastNoiseLite.new()
+	mountain_noise.seed=63014
+	mountain_noise.frequency=0.018
+	mountain_noise.fractal_octaves=4
+	mountain_noise.fractal_gain=0.53
+	for side: int in [-1,1]:
+		var grid: Array[PackedVector3Array] = []
+		for j in range(-22,105):
+			var z := -j*9.0
+			var row := PackedVector3Array()
+			for k in 19:
+				var t := k/18.0
+				var x := side*(31.0+221.0*t)
+				var peaks := 37.0+26.0*sin(z*0.009+side)+14.0*sin(z*0.027+side*1.7)
+				var envelope := sin(t*PI)*0.82+0.18*t
+				var erosion := mountain_noise.get_noise_2d(x,z)*22.0
+				var foothill := smoothstep(0.0,0.18,t)
+				var y := -2.0+maxf(0.0,peaks+erosion)*envelope*foothill
+				y += smoothstep(0.25,0.8,t)*45.0
+				row.append(Vector3(x,y,z))
+			grid.append(row)
+		_heightfield(m,grid,side>0)
+	# The far pass closes with an overlapping three-dimensional ridgeline.
+	for layer in 2:
+		var grid: Array[PackedVector3Array] = []
+		for j in range(-74,75):
+			var x := j*10.0
+			var row := PackedVector3Array()
+			for k in 9:
+				var t := k/8.0
+				var z := -510.0-layer*205.0-t*135.0
+				var ridge := 63.0+layer*42.0+mountain_noise.get_noise_2d(x,z)*44.0+25.0*sin(x*0.012+layer)
+				row.append(Vector3(x,lerpf(-3.0,ridge,t),z))
+			grid.append(row)
+		_heightfield(m,grid,false)
+	var highland := ShaderMaterial.new()
+	highland.shader=preload("highland.gdshader")
+	highland.set_shader_parameter("rock",preload("../art/terrain/rock_face_diff_1k.jpg"))
+	highland.set_shader_parameter("soil",preload("../art/terrain/forest_floor_diff_1k.jpg"))
+	highland.set_shader_parameter("noise_map",clouds_texture)
+	skyline=m.bake(self,"Highlands",highland,false)
+
+
+func _heightfield(m: RefCounted, rows: Array[PackedVector3Array], flip: bool) -> void:
+	var stride := rows[0].size()
+	var start: int=m.verts.size()
+	for i in rows.size():
+		for j in stride:
+			var a := rows[mini(i+1,rows.size()-1)][j]-rows[maxi(i-1,0)][j]
+			var b := rows[i][mini(j+1,stride-1)]-rows[i][maxi(j-1,0)]
+			var normal := a.cross(b).normalized()
+			if normal.y<0: normal=-normal
+			m.verts.append(rows[i][j])
+			m.normals.append(normal)
+			m.colours.append(Color.WHITE)
+			if i>0 and j>0:
+				var k := start+i*stride+j
+				if flip:
+					m.indices.append_array([k-stride-1,k-1,k,k-stride-1,k,k-stride])
+				else:
+					m.indices.append_array([k-stride-1,k,k-1,k-stride-1,k-stride,k])
 
 
 func _volcano(m: RefCounted) -> void:
@@ -311,7 +351,7 @@ func _template(variant: int) -> Array:
 	var terrain := Batch.new()
 	var w := Vector3.RIGHT*path.width
 	var dry := variant in [2,5]
-	var verge := Color("a58751") if dry else Color("7b8148")
+	var verge := Color("796b4b") if dry else Color("606c45")
 	verge.a = 0.5
 	for d in range(0,Profile.SPAN,Profile.STEP):
 		var a := Vector3(0,0,-d)
@@ -328,7 +368,17 @@ func _template(variant: int) -> Array:
 			_strip(deco,a,b,side*5.56,0.65,Color("e1eafa") if snow else Color("a28e75"),-0.012)
 			var x := Vector3.RIGHT*side
 			if not snow:
-				terrain.face(a+x*5.6-Vector3.UP*0.05,a+x*82-Vector3.UP*0.05,b+x*82-Vector3.UP*0.05,b+x*5.6-Vector3.UP*0.05,verge)
+				var spans := [5.6,6.6,8.4,10.5,13.5,18.0,25.0,36.0,52.0,82.0]
+				for v in range(spans.size()-1):
+					var l: float=spans[v]
+					var r: float=spans[v+1]
+					var pa := _verge_height(l,d,variant,side)
+					var pb := _verge_height(r,d,variant,side)
+					var pc := _verge_height(r,d+Profile.STEP,variant,side)
+					var pd := _verge_height(l,d+Profile.STEP,variant,side)
+					var shade := 0.90+0.12*sin(d*0.16+l*0.10+side+variant)
+					var tint := Color(verge.r*shade,verge.g*shade,verge.b*shade,0.5)
+					terrain.face(a+x*l+Vector3.UP*pa,a+x*r+Vector3.UP*pb,b+x*r+Vector3.UP*pc,b+x*l+Vector3.UP*pd,tint)
 			if not snow and d%8==0:
 				# Angular gravel at the outer shoulder, bounded and deterministic.
 				for j in 3:
@@ -448,11 +498,18 @@ func _pole(m: RefCounted, a: Vector3) -> void:
 		m.beam(mid,end,0.031,0.031,Color("262327"))
 
 
+func _verge_height(x: float, d: float, variant: int, side: int) -> float:
+	# All template seams agree; the shoulder and collision surface remain fixed.
+	var fade := smoothstep(0.0,9.0,minf(d,Profile.SPAN-d))
+	var shoulder := smoothstep(5.6,11.0,x)
+	var broad := 0.18*sin(x*0.68+d*0.15+variant+side)+0.21*cos(x*0.22-d*0.11)+0.08*sin(x*1.6+d*0.62)
+	return -0.05+shoulder*fade*broad
+
 func _grass(terrain: RefCounted, a: Vector3, x: Vector3) -> void:
 	for k in 17:
 		var p := a+x*rng.randf_range(6.25,14.0)+Vector3.FORWARD*rng.randf_range(0,4)
-		var h := rng.randf_range(0.12,0.55)
-		var green := Color("534f20").lerp(Color("ceb26d"),rng.randf())
+		var h := rng.randf_range(0.07,0.30)
+		var green := Color("4c512c").lerp(Color("9b9a65"),rng.randf())
 		for blade in 4:
 			var foot := p+Vector3.RIGHT*(blade-1.5)*h*0.3
 			var tip := foot+Vector3((blade-1.5)*0.28,rng.randf_range(0.6,1.2),rng.randf_range(-0.4,0.4))*h
@@ -466,21 +523,7 @@ func _strip(m: RefCounted, a: Vector3, b: Vector3, x: float, width: float, c: Co
 
 
 func _boulder(m: RefCounted, p: Vector3, scale_m: float) -> void:
-	var rings := []
-	for tier in 3:
-		var points := PackedVector3Array()
-		for j in 8:
-			var r := scale_m*(1.0-0.29*tier)*rng.randf_range(0.78,1.13)
-			var point := p+Vector3.RIGHT.rotated(Vector3.UP,TAU*j/8.0)*r
-			point.y = scale_m*(tier*0.47+rng.randf_range(-0.24,-0.02))
-			points.append(point)
-		rings.append(points)
-	var rock := Color(0.4,0.36,0.31,0.05)
-	for j in 8:
-		var k := (j+1)%8
-		for row in 2:
-			m.face(rings[row][j],rings[row+1][j],rings[row+1][k],rings[row][k],rock)
-		m.face(rings[2][j],rings[2][k],p+Vector3.UP*scale_m,rings[2][j],rock)
+	RockScan.append(m,p-Vector3.UP*0.22,scale_m,scale_m*rng.randf_range(0.78,1.25),hash(p),Color(0.4,0.36,0.31,0.05))
 
 
 func _pine(m: RefCounted, far: RefCounted, p: Vector3, h: float, amber: bool) -> void:

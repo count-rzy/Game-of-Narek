@@ -38,7 +38,7 @@ func populate(deco: RefCounted, trees: RefCounted, distant: RefCounted, variant:
 	for side: int in [-1,1]:
 		var street: String = STREETS[variant][0 if side<0 else 1]
 		for lot in street.length():
-			var p := Vector3(side*5.74,0.15,-5-lot*10)
+			var p := Vector3(side*(5.74+details.randf_range(0.0,0.58)),0.15,-5-lot*10+details.randf_range(-0.33,0.33))
 			if street[lot] in ["S","P"]:
 				_garden(deco,p,side,street[lot]=="P")
 			else:
@@ -140,7 +140,7 @@ func _house(m: RefCounted, p: Vector3, side: int, kind: String) -> void:
 		_planter(m,p-x*0.58+Vector3(0,0.35,w-0.61))
 	if shop:
 		var cloth: Color = CURTAINS[rng.randi()%CURTAINS.size()]
-		if p.z==-5:
+		if absf(p.z+5.0)<0.4:
 			cloth = CURTAINS[0 if high else 1]
 		_noren(m,p-x*0.42,cloth,side)
 		_lantern(m,p-x*0.75+Vector3(0,eave_y-0.50,w-0.25))

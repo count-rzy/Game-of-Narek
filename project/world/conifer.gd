@@ -1,48 +1,63 @@
 extends RefCounted
-## Bounded near-field volumetric conifers; distant silhouettes keep atlas LOD.
-## Meshes are baked into the existing tree batch, not separate scene nodes.
-static func _face(m: RefCounted,a: Vector3,b: Vector3,c: Vector3,d: Vector3,tint: Color) -> void:
-	m.face(a,b,c,d,tint)
-	m.uvs.append_array([Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO])
+## Natural asymmetric tree, photographic foliage cards + dimensional tapered bark.
+## Baked into the existing per-sector batch; no individual tree draw calls.
+static func _trunk(m: RefCounted, a: Vector3,b: Vector3,r0: float,r1: float,tint: Color,sides: int,scale_uv: float) -> void:
+	var direction := (b-a).normalized()
+	var axis := direction.cross(Vector3.FORWARD if absf(direction.z)<0.9 else Vector3.UP).normalized()
+	for j in sides:
+		var u := float(j)/sides
+		var v := float(j+1)/sides
+		var x := axis.rotated(direction,TAU*u)
+		var y := axis.rotated(direction,TAU*v)
+		m.face(a+x*r0,a+y*r0,b+y*r1,b+x*r1,tint)
+		m.uvs.append_array([Vector2(u*2,0),Vector2(v*2,0),Vector2(v*2,scale_uv),Vector2(u*2,scale_uv)])
 
 static func grow(m: RefCounted,p: Vector3,h: float,winter: bool,seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed=seed_value
 	var phase := rng.randf()*TAU
-	var trunk := Color("584c3d",0.08)
-	var rings: Array = []
-	for tier in 3:
-		var row := PackedVector3Array()
-		for j in 9:
-			var angle := TAU*j/8
-			var r := h*0.019*(1.0-tier*0.43)
-			row.append(p+Vector3(cos(angle)*r,tier*h*0.44,sin(angle)*r))
-		rings.append(row)
-	for tier in 2:
-		for j in 8: _face(m,rings[tier][j],rings[tier][j+1],rings[tier+1][j+1],rings[tier+1][j],trunk)
-	# Real radial boughs with alpha-cut needles, never full-tree cross cards.
-	var tone := Color("b6c4b2",0.16)
-	for tier in 12:
-		var t := float(tier)/12
-		var y := h*(0.12+t*0.87)
-		var radius := h*0.28*pow(1.0-t,0.85)
-		for j in 8:
-			var angle := TAU*j/8+phase+tier*2.4+rng.randf_range(-0.18,0.18)
+	var lean := Vector3(rng.randf_range(-0.055,0.055),0,rng.randf_range(-0.055,0.055))*h
+	var trunk := Color(0.70,0.65,0.58,0.08)
+	var prior := p
+	var prior_r := h*rng.randf_range(0.015,0.023)
+	var crown_start := rng.randf_range(0.13,0.34)
+	var width_factor := rng.randf_range(0.17,0.29)
+	for tier in range(1,9):
+		var t := tier/8.0
+		var next := p+Vector3.UP*h*t+lean*t*t+Vector3(sin(t*5+phase),0,cos(t*4+phase))*h*0.012*t
+		var radius := h*0.019*pow(1-t,0.92)+0.006
+		_trunk(m,prior,next,prior_r,radius,trunk,9,prior.distance_to(next)*0.8)
+		prior=next
+		prior_r=radius
+	var tone := Color(0.95,0.98,0.88,0.16)
+	var tiers := 13
+	for tier in tiers:
+		var t := float(tier)/tiers
+		var hfrac := crown_start+(1-crown_start)*t
+		var y := h*hfrac
+		var radius := h*width_factor*pow(1.0-t,0.84)
+		var count := 5 if tier>8 else 7
+		for j in count:
+			if tier<6 and rng.randf()<0.13: continue
+			var angle := TAU*j/count+phase+tier*2.40+rng.randf_range(-0.28,0.28)
 			var radial := Vector3(cos(angle),0,sin(angle))
 			var across := Vector3.UP.cross(radial)
-			var reach := radius*rng.randf_range(0.70,1.10)
-			var root := p+Vector3.UP*(y+rng.randf_range(-0.035,0.035)*h)
-			var tip := root+radial*reach-Vector3.UP*reach*0.14
-			var width := reach*0.39
-			# Two warped surfaces per branch: forked sprays have depth at eye level.
+			var reach := radius*rng.randf_range(0.53,1.28)
+			var root := p+Vector3.UP*(y+rng.randf_range(-0.028,0.028)*h)+lean*hfrac*hfrac
+			var mid := root+radial*reach*0.49-Vector3.UP*reach*0.20
+			var tip := root+radial*reach+Vector3.UP*reach*rng.randf_range(-0.22,0.12)
+			if tier<7 and j%2==0:
+				_trunk(m,root,mid,h*0.0035*(1-t),h*0.0015,trunk,5,reach*0.35)
+			var width := reach*rng.randf_range(0.42,0.57)
 			for tilt in 2:
-				var cross_axis := across if tilt==0 else (across*0.42+Vector3.UP*0.73)
-				var center := root.lerp(tip,0.48)+Vector3.UP*reach*0.10
-				var rows := [root-radial*reach*0.08,center,tip]
+				var cross_axis := across if tilt==0 else (across*0.55+Vector3.UP*0.60)
+				var points := [root-radial*reach*0.035,mid,tip]
 				for segment in 2:
-					var a: Vector3=rows[segment]
-					var b: Vector3=rows[segment+1]
-					m.face(a-cross_axis*width,a+cross_axis*width,b+cross_axis*width,b-cross_axis*width,tone)
+					var a: Vector3=points[segment]
+					var b: Vector3=points[segment+1]
+					var wa := width*(0.61 if segment==0 else 1.0)
+					var wb := width*(1.0 if segment==0 else 0.42)
+					m.face(a-cross_axis*wa,a+cross_axis*wa,b+cross_axis*wb,b-cross_axis*wb,tone)
 					var v0 := 1.0-segment*0.5
 					var v1 := 1.0-(segment+1)*0.5
 					m.uvs.append_array([Vector2(0,v0),Vector2(1,v0),Vector2(1,v1),Vector2(0,v1)])

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Snowbound pass. All local details are baked once into the standard sector batches.
 const Conifer = preload("conifer.gd")
+const RockScan = preload("rock_scan.gd")
 const Profile = preload("profile.gd")
 const SNOW := Color(0.91,0.95,1.0,0.5)
 const ROCK := Color(0.30,0.34,0.42,0.05)
@@ -32,7 +33,14 @@ func populate(deco: RefCounted, terrain: RefCounted, trees: RefCounted, distant:
 			lodges = [14.0,32.0,55.0] if side>0 else [58.0,84.0]
 		for d: float in lodges:
 			var at := Vector3(side*rng.randf_range(14.3,16.5),0,-d)
-			_chalet(deco,at,side,rng.randi_range(0,2))
+			var begin: int=deco.verts.size()
+			var style := rng.randi_range(0,2)
+			_chalet(deco,at,side,style)
+			var size := Vector3(rng.randf_range(0.82,1.13),rng.randf_range(0.76,1.0),rng.randf_range(0.80,1.13))
+			var rotation := Basis(Vector3.UP,rng.randf_range(-0.13,0.13))
+			for i in range(begin,deco.verts.size()):
+				deco.verts[i]=at+rotation*((deco.verts[i]-at)*size)
+				deco.normals[i]=(rotation*(deco.normals[i]/size)).normalized()
 			_contact(terrain,start,at,7.7)
 		if not lodges.is_empty():
 			_fence(deco,side,lodges.front()-8.0,lodges.back()+7.0)
@@ -134,26 +142,7 @@ func _fir(near_trees: RefCounted, far_trees: RefCounted, p: Vector3, h: float) -
 
 
 func _crag(m: RefCounted, p: Vector3, radius: float, h: float) -> void:
-	# Faulted rock faces with tilted shelves. Only the crown has a continuous cap.
-	var lean := Vector3(signf(p.x)*0.32,0,rng.randf_range(-0.38,0.38))*radius
-	var tiers := 6 if radius>4.0 else 3
-	var sides := 12 if radius>4.0 else 7
-	var phase := rng.randf_range(0,TAU)
-	var rings: Array[PackedVector3Array] = []
-	for level in tiers:
-		var t := level/float(tiers)
-		var ring := PackedVector3Array()
-		for j in sides:
-			var a := j*TAU/sides+phase+rng.randf_range(-0.12,0.12)
-			var r := radius*rng.randf_range(0.75,1.15)*(1.0-t*0.59+0.095*sin(18*t+a))
-			var y := h*(t+t*0.12*sin(a+phase)+rng.randf_range(-0.28,0.27)/tiers)
-			ring.append(p+Vector3(r*cos(a),y,r*sin(a))+lean*t)
-		ring.append(ring[0])
-		rings.append(ring)
-	_surface(m,rings,ROCK,false)
-	var last := rings[tiers-1]
-	for j in sides:
-		m.face(last[j],p+lean+Vector3.UP*h,last[j+1],last[j+1],SNOW)
+	RockScan.append(m,p,radius,h,hash(p),ROCK)
 
 
 func _chalet(m: RefCounted, p: Vector3, side: int, style: int) -> void:
@@ -255,7 +244,8 @@ func _window(m: RefCounted, p: Vector3, face: Vector3, trim: Color) -> void:
 	var frame := Basis(across,Vector3.UP,face)
 	var timber := Color("392329",0.79)
 	m.box(p,Vector3(1.35,1.43,0.13),timber,frame)
-	m.box(p+face*0.08,Vector3(1.11,1.21,0.06),Color(1,0.63,0.25,0.25),frame)
+	var lit := posmod(hash(Vector3i(roundi(p.x*3),roundi(p.y*5),roundi(p.z*2))),10)<6
+	m.box(p+face*0.08,Vector3(1.11,1.21,0.06),Color(0.86,0.63,0.39,0.25) if lit else Color("35393b"),frame)
 	m.box(p+face*0.12,Vector3(0.07,1.26,0.05),timber,frame)
 	m.box(p+face*0.12,Vector3(1.17,0.08,0.05),timber,frame)
 	for dx in [-0.84,0.84]:
@@ -316,6 +306,10 @@ func _cableway(m: RefCounted) -> void:
 func ridges(m: RefCounted) -> void:
 	# The high snowfields sit behind a second range, then a lower, darker spur.
 	rng.seed = 60917
+	var erosion := FastNoiseLite.new()
+	erosion.seed=60917
+	erosion.frequency=0.032
+	erosion.fractal_octaves=5
 	for layer in 3:
 		var radius: float = [532.0,328.0,182.0][layer]
 		var steps := 206 if layer<2 else 104
@@ -331,13 +325,13 @@ func ridges(m: RefCounted) -> void:
 					t += rng.randf_range(-0.29,0.29)/rows
 				# Fold the ridge down each flank, opening broad diagonal gullies.
 				var drift := (1.0-t)*0.162*sin(7.3*a+layer)
-				var lift := _elevation(a+drift,layer)+rng.randf_range(-0.0035,0.0035)
+				var lift := _elevation(a+drift,layer)+erosion.get_noise_2d(a*radius,t*radius)*0.027
 				if layer>0:
 					# Keep the road and approaching traffic visible through the pass.
 					var valley := smoothstep(16.0,62.0,absf(sin(a))*radius)
 					lift = lerpf(-0.055,lift,valley)
 				var r := radius*(0.62+0.38*t)
-				var y := lerpf(-0.08,lift,t)*radius
+				var y := lerpf(-0.08,lift,pow(t,0.92))*radius
 				col.append(Vector3(sin(a)*r,y,-cos(a)*r))
 			grid.append(col)
 		_surface(m,grid,Color(layer*0.5,0,0),false)
