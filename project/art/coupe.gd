@@ -35,7 +35,7 @@ var kits := {}
 func _ready() -> void:
 	add_child(shell)
 	shell.add_child(aero)
-	aero.material_override = MeshBatch.paint(0.32,0.34)
+	aero.material_override = MeshBatch.paint(0.56,0.12)
 	var body := MeshBatch.new()
 	var detail := MeshBatch.new()
 	var windows := MeshBatch.new()

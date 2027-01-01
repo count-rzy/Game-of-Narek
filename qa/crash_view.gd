@@ -50,3 +50,7 @@ func run() -> void:
 	await get_tree().process_frame
 	await get_tree().create_timer(0.30).timeout
 	print("NAREK_QA_CRASH_OK")
+	var aero := load("res://qa_aero_view.gd").new() as Node
+	add_child(aero)
+	await aero.run()
+	aero.queue_free()

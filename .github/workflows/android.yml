@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01]
+    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, fix/aero-fit-v080]
   workflow_dispatch:
 
 permissions:
@@ -46,6 +46,8 @@ jobs:
           godot --headless --path project --script ../qa/scenic_test.gd 2>&1 | tee build/scenic.log
           godot --headless --path project --script ../qa/road_surface_test.gd 2>&1 | tee build/road-surface.log
           godot --headless --path project --script ../qa/suspension_test.gd 2>&1 | tee build/suspension.log
+          godot --headless --path project --script ../qa/aero_test.gd 2>&1 | tee build/aero.log
+          grep -q AERO_TEST_OK build/aero.log
           grep -q DRIVE_TEST_OK build/test.log
           grep -q ROUTES_TEST_OK build/routes.log
           grep -q ECONOMY_COLLISIONS_OK build/test.log
@@ -58,7 +60,7 @@ jobs:
           grep -q SCENIC_TEST_OK build/scenic.log
           grep -q ROAD_SURFACE_TEST_OK build/road-surface.log
           grep -q SUSPENSION_TEST_OK build/suspension.log
-          if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{import,test,routes,garage,audio,crash,pbr,hud,difficulty,scenic,road-surface,suspension}.log; then exit 1; fi
+          if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{import,test,routes,garage,audio,crash,pbr,hud,difficulty,scenic,road-surface,suspension,aero}.log; then exit 1; fi
       - name: Export and verify debug APK
         env:
           DEBUG_STORE: ${{ secrets.NAREK_ANDROID_DEBUG_KEYSTORE }}
@@ -109,6 +111,8 @@ jobs:
           mkdir -p "$qa_dir"
           tar -C project --exclude=.godot -cf - . | tar -C "$qa_dir" -xf -
           cp qa/crash_view.gd "$qa_dir/qa_crash_view.gd"
+          cp qa/aero_view.gd "$qa_dir/qa_aero_view.gd"
+          cp qa/aero_before.gd "$qa_dir/qa_aero_before.gd"
           cat > "$qa_dir/qa_crash_view.tscn" <<'EOF'
           [gd_scene format=3]
 
