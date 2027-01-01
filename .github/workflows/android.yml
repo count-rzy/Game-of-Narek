@@ -82,6 +82,9 @@ jobs:
           cd build
           sdk_tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
           "$sdk_tools" verify --verbose --print-certs Game-of-Narek.apk
+          aapt2="$(dirname "$sdk_tools")/aapt2"
+          "$aapt2" dump badging Game-of-Narek.apk > manifest.log
+          grep -F "package: name='com.countrzy.gameofnarek' versionCode='11' versionName='0.7.5'" manifest.log
           unzip -Z1 Game-of-Narek.apk > contents.txt
           grep -q '^lib/arm64-v8a/libgodot_android.so' contents.txt
           grep -q '^lib/x86_64/libgodot_android.so' contents.txt
@@ -138,9 +141,9 @@ jobs:
             build/*.log
             build/*.png
 
-  publish_v070:
+  publish_v075:
     # Only the explicitly approved release commit on main may publish this version.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[release v0.7.0]')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[release v0.7.5]')
     needs: apk
     runs-on: ubuntu-24.04
     permissions:
@@ -157,24 +160,27 @@ jobs:
           mkdir release
           gh run download "$GITHUB_RUN_ID" --name Game-of-Narek-Android --dir release
           (cd release && sha256sum -c SHA256SUMS)
-          if gh release view v0.7.0 >/dev/null 2>&1; then
-            echo 'v0.7.0 already exists; refusing to replace a published release.'
+          if gh release view v0.7.5 >/dev/null 2>&1; then
+            echo 'v0.7.5 already exists; refusing to replace a published release.'
             exit 1
           fi
           cat > notes.md <<'EOF'
-          ## Две новые трассы
+          ## Новое купе и объёмное окружение
 
-          - **Япония** — узкая улица на закате, красные тории, деревянные лавки и цветущая сакура. Фонари и дома отражаются в мокром асфальте.
-          - **Снежный пик** — горный маршрут мимо шале и под канатной дорогой. Идёт снег, а в ледяной колее стоит начинать торможение раньше.
-
-          Выберите трассу в гараже и нажмите «В заезд». Исходный перевал по-прежнему доступен. Прогресс общий, игра запоминает выбранную трассу.
-
-          На новых трассах появились длинные тени, лучи солнца и отражения в экранном пространстве. Аппаратная трассировка лучей не требуется.
+          - **Новая геометрия fastback-купе:** плавные крылья и капот, оформленные колёсные арки, изогнутые стёкла, салон с сиденьями и рулём. Новые круглые передние фары и прямоугольные призматические задние фонари.
+          - **Материалы:** восемь наборов CC0 PBR-карт для дерева, черепицы, штукатурки, бетона, металла, грунта, асфальта и скал. Коррозия сосредоточена на кромках и порогах; резина и металл дисков разделены.
+          - **Горный перевал и Снежный пик:** объёмные ветви ближних хвойных деревьев; у шале появились кладка, мансарды, карнизы, стропила и ставни.
+          - **Япония:** изогнутые скаты, ряды объёмной черепицы, торцы плиток и рельеф деревянной обшивки.
+          - Сохранены управление, размеры коллизий, экономика, реставрация, краска, диски, подвеска, звук и анимации аварий.
 
           ## Установка на Android
 
-          Скачайте **Game-of-Narek.apk** для ARM64 или x86-64 и установите поверх версии 0.6.0 без удаления игры. Сохранены имя пакета и постоянный отладочный ключ. Контрольная сумма находится в SHA256SUMS.
+          Скачайте **Game-of-Narek.apk** и установите поверх версии 0.7.0, не удаляя игру. Версия APK 0.7.5, versionCode 11; ARM64 и x86-64. Имя пакета и постоянный отладочный ключ не менялись. Контрольная сумма находится в **SHA256SUMS**.
+
+          ## Проверки и ограничения
+
+          Перед публикацией проходят шесть Godot-регрессий, проверка APK и Android-эмулятор: запуск, управление, гараж, сохранение экипировки, все три маршрута и аварии. 60 FPS на POCO X6 Pro остаются целью: физический телефон в этой проверке не использовался. Отражения SSR не являются аппаратной трассировкой лучей.
           EOF
-          gh release create v0.7.0 release/Game-of-Narek.apk release/SHA256SUMS \
-            --target "$GITHUB_SHA" --title "Game of Narek v0.7.0 — Япония и Снежный пик" --latest \
+          gh release create v0.7.5 release/Game-of-Narek.apk release/SHA256SUMS \
+            --target "$GITHUB_SHA" --title "Game of Narek v0.7.5 — Fastback и PBR-окружение" --latest \
             --notes-file notes.md

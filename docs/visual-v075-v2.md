@@ -1,7 +1,8 @@
 # v0.7.5 visual preview, pass 2
 
-This is a preview on `feature/pbr-v075`, not a released version. Production,
-save format, collisions, economy and driving parameters are unchanged.
+The visual preview was approved for release as 0.7.5. Save format, collisions,
+economy and driving parameters are unchanged. Publication is gated by the
+protected main-branch Android workflow and the exact `[release v0.7.5]` marker.
 
 ## Actual geometry changes
 
@@ -55,4 +56,4 @@ The existing Android CI builds the actual APK and exercises launch, garage,
 driving, equipment persistence, all routes and the isolated crash sequence.
 Check the Actions run for this commit for its result and Android-checks images.
 A POCO X6 Pro hardware performance/thermal test is still required; 60 FPS is a
-target, not a verified claim. No APK has been published to Releases by this pass.
+target, not a verified claim. The release job publishes only after the full Android gate passes.
