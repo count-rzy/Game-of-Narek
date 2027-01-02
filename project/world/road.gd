@@ -9,6 +9,7 @@ const Winter = preload("winter.gd")
 const Japan = preload("japan.gd")
 const Scenic = preload("scenic.gd")
 const Surface = preload("road_surface.gd")
+const DemLandscape = preload("dem_landscape.gd")
 const POOL_SIZE := 10
 const VARIANTS := 7
 const LINE := Color("efe8cd")
@@ -170,6 +171,15 @@ func _sky() -> void:
 	sun.directional_shadow_blend_splits = true
 	sun.shadow_blur = 1.1
 	sun.rotation_degrees = Vector3(-11,-143,0)
+	if route==Profile.ALPINE:
+		env.ambient_light_energy = 0.57
+		env.fog_light_color = Color("a6b4bd")
+		env.fog_light_energy = 0.46
+		env.fog_density = 0.00145
+		env.tonemap_exposure = 0.91
+		sun.light_color = Color("ffe2b9")
+		sun.light_energy = 1.65
+		sun.light_specular = 0.48
 	if route!=Profile.ALPINE:
 		sun.light_angular_distance = 0.48
 		env.glow_enabled = true
@@ -255,70 +265,7 @@ func _ridges() -> void:
 		dusk.set_shader_parameter("noise_map",clouds_texture)
 		skyline = m.bake(self,"Fuji",dusk,false)
 		return
-	# Continuous, eroded slopes with genuine volume replace giant flat polygon walls.
-	var mountain_noise := FastNoiseLite.new()
-	mountain_noise.seed=63014
-	mountain_noise.frequency=0.018
-	mountain_noise.fractal_octaves=4
-	mountain_noise.fractal_gain=0.53
-	for side: int in [-1,1]:
-		var grid: Array[PackedVector3Array] = []
-		for j in range(-22,105):
-			var z := -j*9.0
-			var row := PackedVector3Array()
-			for k in 19:
-				var t := k/18.0
-				var x := side*(69.0+221.0*t)
-				var peaks := 37.0+26.0*sin(z*0.009+side)+14.0*sin(z*0.027+side*1.7)
-				var envelope := sin(t*PI)*0.82+0.18*t
-				var erosion := mountain_noise.get_noise_2d(x,z)*35.0 + mountain_noise.get_noise_2d(x*2.3,z*1.9)*7.0
-				var gullies := absf(mountain_noise.get_noise_2d(x*1.66+65.0,z*0.58))*14.5
-				erosion -= gullies*0.8
-				var foothill := smoothstep(0.04,0.25,t)
-				var y := -5.0+maxf(0.0,peaks+erosion)*envelope*foothill
-				y += smoothstep(0.25,0.8,t)*45.0
-				row.append(Vector3(x,y,z))
-			grid.append(row)
-		_heightfield(m,grid,side>0)
-	# The far pass closes with an overlapping three-dimensional ridgeline.
-	for layer in 2:
-		var grid: Array[PackedVector3Array] = []
-		for j in range(-74,75):
-			var x := j*10.0
-			var row := PackedVector3Array()
-			for k in 9:
-				var t := k/8.0
-				var z := -510.0-layer*205.0-t*135.0
-				var ridge := 63.0+layer*42.0+mountain_noise.get_noise_2d(x,z)*44.0+25.0*sin(x*0.012+layer)
-				row.append(Vector3(x,lerpf(-3.0,ridge,t),z))
-			grid.append(row)
-		_heightfield(m,grid,false)
-	var highland := ShaderMaterial.new()
-	highland.shader=preload("highland.gdshader")
-	highland.set_shader_parameter("rock",preload("../art/terrain/rock_face_diff_1k.jpg"))
-	highland.set_shader_parameter("soil",preload("../art/terrain/forest_floor_diff_1k.jpg"))
-	highland.set_shader_parameter("noise_map",clouds_texture)
-	skyline=m.bake(self,"Highlands",highland,false)
-
-
-func _heightfield(m: RefCounted, rows: Array[PackedVector3Array], flip: bool) -> void:
-	var stride := rows[0].size()
-	var start: int=m.verts.size()
-	for i in rows.size():
-		for j in stride:
-			var a := rows[mini(i+1,rows.size()-1)][j]-rows[maxi(i-1,0)][j]
-			var b := rows[i][mini(j+1,stride-1)]-rows[i][maxi(j-1,0)]
-			var normal := a.cross(b).normalized()
-			if normal.y<0: normal=-normal
-			m.verts.append(rows[i][j])
-			m.normals.append(normal)
-			m.colours.append(Color.WHITE)
-			if i>0 and j>0:
-				var k := start+i*stride+j
-				if flip:
-					m.indices.append_array([k-stride-1,k-1,k,k-stride-1,k,k-stride])
-				else:
-					m.indices.append_array([k-stride-1,k,k-1,k-stride-1,k-stride,k])
+	skyline = DemLandscape.build(self)
 
 
 func _volcano(m: RefCounted) -> void:
@@ -503,7 +450,7 @@ func _template(variant: int) -> Array:
 			_strip(deco,a,b,side*5.56,0.65,Color("e1eafa") if snow else Color("a28e75"),-0.012,variant)
 			var x := Vector3.RIGHT*side
 			if not snow and not bridge:
-				var spans := [5.6,6.6,8.4,10.5,12.0,14.0,16.5,19.0,25.0,36.0,52.0,82.0]
+				var spans := [5.6,6.6,8.4,10.5,12.0,14.0,16.5,19.0,22.0,25.0,30.0,36.0,44.0,52.0,64.0,82.0] if route==Profile.ALPINE else [5.6,6.6,8.4,10.5,12.0,14.0,16.5,19.0,25.0,36.0,52.0,82.0]
 				for v in range(spans.size()-1):
 					var l: float=spans[v]
 					var r: float=spans[v+1]
@@ -765,10 +712,17 @@ func _verge_height(x: float, d: float, variant: int, side: int) -> float:
 	# Continuous layered road cuts, faded to identical sector joins.
 	if route==Profile.ALPINE and ((variant in [0,6] and side<0) or (variant==2 and side<0) or (variant==5 and side>0)):
 		var offset := 0.65*sin(d*0.27+variant)+0.40*sin(d*0.91+side)
-		var ledge := smoothstep(10.2+offset,13.7+offset,x)*2.4 + smoothstep(14.6+offset,17.1+offset,x)*1.2
-		var strata := 0.37*sin(d*0.65+x*0.83)+0.23*sin(d*1.39-x*1.71)
+		var ledge := smoothstep(10.2+offset,12.7+offset,x)*2.3 + smoothstep(14.4+offset,16.8+offset,x)*1.25
+		var strata := 0.52*sin(d*0.65+x*0.83)+0.30*sin(d*1.39-x*1.71)+0.31*sin(d*0.29-x*2.6)
 		var root := smoothstep(9.7,12.2,x)*(1.0-smoothstep(23.0,34.0,x))
 		relief += (ledge+strata*root)*(1.0-smoothstep(22.0,40.0,x))
+	if route==Profile.ALPINE:
+		# Elevated irregular wooded foothills outside the guardrail. The
+		# same sampler is used for every rooted prop, and ends stay flat.
+		var foothill := smoothstep(18.0,46.0,x)
+		var folds := 0.60*sin(x*0.83+d*0.11+side)+0.46*cos(d*0.35-x*0.41+variant)
+		var rolling := 2.6+2.2*sin(d*0.044+x*0.113+variant*1.5)+1.1*cos(x*0.28-d*0.069)
+		relief += foothill*(rolling+folds)
 	return base+scenic_fade*relief
 
 func _grass(terrain: RefCounted, a: Vector3, x: Vector3, variant: int) -> void:
@@ -827,3 +781,4 @@ func _foliage(m: RefCounted, p: Vector3, h: float, axis: Vector3, first: bool, t
 	var u := 0.002 if first else 0.502
 	m.face(p-axis,p+axis,p+axis+Vector3.UP*h,p-axis+Vector3.UP*h,tint)
 	m.uvs.append_array([Vector2(u,1),Vector2(u+0.496,1),Vector2(u+0.496,0),Vector2(u,0)])
+
