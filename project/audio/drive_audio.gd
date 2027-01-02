@@ -34,7 +34,19 @@ func _ready() -> void:
 		var sample := (LOOPS[name] as AudioStreamWAV).duplicate() as AudioStreamWAV
 		sample.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		sample.loop_begin = 0
-		sample.loop_end = roundi(sample.get_length()*sample.mix_rate)
+		# Godot 4.8 PCM forward loops may read the sample after loop_end
+		# while interpolating. A duration-derived frame count points one
+		# past the last frame (godotengine/godot#119778, #126555).
+		# Keep the cycle's endpoint and its interpolation neighbour
+		# inside actual PCM data, and preserve the prepared seam by
+		# appending the first two frames as interpolation guard data.
+		var frame_bytes := 4 if sample.stereo else 2
+		var pcm := sample.data
+		@warning_ignore("integer_division")
+		var frame_count := pcm.size() / frame_bytes
+		pcm.append_array(pcm.slice(0, frame_bytes * 2))
+		sample.data = pcm
+		sample.loop_end = maxi(1, frame_count - 1)
 		var voice := AudioStreamPlayer.new()
 		voice.stream = sample
 		voice.volume_db = QUIET

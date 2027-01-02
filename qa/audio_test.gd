@@ -29,8 +29,25 @@ func run() -> void:
 		var stream: AudioStreamWAV = mixer._voice(name).stream
 		check(stream.loop_mode==AudioStreamWAV.LOOP_FORWARD and stream.loop_end>0 and stream.get_length()>0.5,"loop "+name)
 		check(stream.format==AudioStreamWAV.FORMAT_16_BITS and not stream.stereo,"compact mono PCM "+name)
-		var seam := absf(stream.data.decode_s16(0)-stream.data.decode_s16(stream.data.size()-2))/32768.0
+		@warning_ignore("integer_division")
+		var frames := stream.data.size()/2
+		check(stream.loop_end>=1 and stream.loop_end+2<frames,"PCM loop interpolation stays inside padded sample data "+name)
+		check(stream.data.decode_s16(2*(stream.loop_end+1))==stream.data.decode_s16(0),"loop interpolation guard mirrors first frame "+name)
+		var seam := absf(stream.data.decode_s16(0)-stream.data.decode_s16(2*stream.loop_end))/32768.0
 		check(seam<0.035,"loop seam "+name)
+		# Run PCM decoder across the actual wrap repeatedly, at varied
+		# pitch, with positions close enough to exercise the final frame.
+		var playback := stream.instantiate_playback()
+		for rate in [0.88, 1.0, 1.14]:
+			for repeat in 4:
+				playback.start(float(stream.loop_end-160)/stream.mix_rate)
+				var block := playback.mix_audio(rate,1024)
+				check(block.size()==1024 and playback.is_playing(),"decoder loops through endpoint "+name)
+				for stereo_frame in block:
+					if not is_finite(stereo_frame.x) or not is_finite(stereo_frame.y):
+						check(false,"finite decoder samples "+name)
+						break
+				playback.stop()
 	for name in mixer.voices:
 		check(mixer.voices[name].stream.get_length()>0,"effect "+name)
 	game.shop._activate("tab/1")
