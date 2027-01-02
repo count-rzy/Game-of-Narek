@@ -176,9 +176,6 @@ func _sky() -> void:
 		env.fog_light_energy = 0.46
 		env.fog_density = 0.00185
 		env.tonemap_exposure = 0.91
-		env.adjustment_enabled = true
-		env.adjustment_contrast = 1.055
-		env.adjustment_saturation = 0.95
 		sun.light_color = Color("ffe2b9")
 		sun.light_energy = 1.65
 		sun.light_specular = 0.48
@@ -251,6 +248,15 @@ func _sky() -> void:
 
 func _ridges() -> void:
 	var m := Batch.new()
+	if route==Profile.WINTER:
+		Winter.new().ridges(m)
+		var ice := ShaderMaterial.new()
+		ice.shader = preload("winter_ridge.gdshader")
+		ice.set_shader_parameter("cliff",preload("../art/terrain/rock_face_diff_1k.jpg"))
+		ice.set_shader_parameter("soil",preload("../art/terrain/forest_floor_diff_1k.jpg"))
+		ice.set_shader_parameter("noise_map",clouds_texture)
+		skyline = m.bake(self,"Summits",ice,false)
+		return
 	if route==Profile.JAPAN:
 		_volcano(m)
 		var dusk := ShaderMaterial.new()
@@ -258,15 +264,13 @@ func _ridges() -> void:
 		dusk.set_shader_parameter("noise_map",clouds_texture)
 		skyline = m.bake(self,"Fuji",dusk,false)
 		return
-	_mountain_ranges(m,route==Profile.WINTER)
+	_mountain_ranges(m,false)
 	var highland := ShaderMaterial.new()
 	highland.shader=preload("highland.gdshader")
 	highland.set_shader_parameter("rock",preload("../art/terrain/rock_face_diff_1k.jpg"))
-	highland.set_shader_parameter("rock_normal",preload("../art/terrain/rock_face_nor_gl_1k.jpg"))
 	highland.set_shader_parameter("soil",preload("../art/terrain/forest_floor_diff_1k.jpg"))
 	highland.set_shader_parameter("noise_map",clouds_texture)
-	highland.set_shader_parameter("snow_route",route==Profile.WINTER)
-	skyline=m.bake(self,"Summits" if route==Profile.WINTER else "Highlands",highland,false)
+	skyline=m.bake(self,"Highlands",highland,false)
 
 
 # Three independent massifs plus the foreground spurs, sharing one draw call.
@@ -311,7 +315,7 @@ func _mountain_ranges(m: RefCounted, snowy: bool) -> void:
 				ridge = maxf(ridge,0.075+peak.y*profile*0.78)
 			var crest_noise := erosion.get_noise_2d(along*1.7,120.0+layer*83.0)*0.058
 			crest_noise += fine.get_noise_2d(along,layer*172.0)*0.020
-			ridge += crest_noise
+			ridge = (ridge+crest_noise)*0.68
 			var row := PackedVector3Array()
 			for k in range(rows+1):
 				var t := float(k)/rows
@@ -328,7 +332,7 @@ func _mountain_ranges(m: RefCounted, snowy: bool) -> void:
 				var fold := 1.0-absf(erosion.get_noise_2d(x*1.46+z*0.34,z*0.71+layer*50.0))
 				var vein := fine.get_noise_2d(x+0.54*z,z*0.71)
 				var relief := drift*0.060+(fold-0.64)*0.073+vein*0.028
-				var y := -9.0+radius*(ridge*envelope+relief*sin(PI*slope_t)*0.95)
+				var y := -9.0+radius*(ridge*envelope+relief*sin(PI*slope_t)*0.55)
 				# Two nearer ranges frame the road without intersecting its
 				# drivable strip as it traverses different streamed sectors.
 				if layer>0:
