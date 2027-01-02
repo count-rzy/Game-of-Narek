@@ -12,12 +12,12 @@ const Profile = preload("../world/profile.gd")
 const Ledger = preload("../economy/ledger.gd")
 const Motion = preload("../driving/motion.gd")
 const INK := Color("0b1117")
-const PANEL := Color("10191ffe")
-const HI := Color("ffbb53")
-const TEXT := Color("faf8ef")
-const MUTED := Color("acc0cc")
+const PANEL := Color("131c22dc")
+const HI := Color("e6b46d")
+const TEXT := Color("f3f0e7")
+const MUTED := Color("afbdc2")
 const BORDER := Color("364752")
-const RAISED := Color("1c2a33")
+const RAISED := Color("232c30")
 const MINT := Color("83deb6")
 const ERROR := Color("ff8e68")
 const STOCK := Color("627681")
@@ -299,17 +299,29 @@ func _text(p: Vector2, s: String, font_size: int, color := TEXT, align := 0, bol
 	draw_string(f,origin,s,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,color)
 
 
+func _chamfer(r: Rect2, color: Color, cut := 9.0) -> void:
+	var a := r.position
+	var b := r.end
+	draw_colored_polygon(PackedVector2Array([a,Vector2(b.x-cut,a.y),Vector2(b.x,a.y+cut),b,Vector2(a.x+cut,b.y),Vector2(a.x,b.y-cut)]),color)
+
+
 func _button(key: String, rect: Rect2, caption: String, fill: Color, color: Color, font_size := 19, outline := Color.TRANSPARENT) -> void:
-	if key!="":
-		buttons[key] = rect
-	_panel(rect,fill,outline,11)
-	_text(rect.get_center()+Vector2(0,font_size*0.35),caption,font_size,color,1,true)
+	if key!="": buttons[key] = rect
+	var active := key!="" and key in [hover_key,focus_key,pressed]
+	var accent := fill==HI
+	var shade := fill.lightened(0.12) if active else fill
+	_chamfer(rect,shade)
+	if accent:
+		draw_line(rect.position+Vector2(0,-2),Vector2(rect.end.x-12,rect.position.y-2),HI,2,true)
+	else:
+		draw_line(Vector2(rect.position.x+10,rect.end.y-1),rect.end-Vector2(0,1),outline if outline.a>0 else Color("73858a70"),1,true)
+	_text(rect.get_center()+Vector2(0,font_size*0.34),caption,font_size,color,1,true)
 
 
 func _coin(p: Vector2) -> void:
-	draw_circle(p,14,HI)
-	draw_circle(p,10,Color("ae6620"))
-	_text(p+Vector2(0,5),"N",14,HI,1,true)
+	draw_circle(p,14,Color("e6b46d"))
+	draw_arc(p,10,0,TAU,24,Color("553b24"),1.5,true)
+	_text(p+Vector2(0,5),"N",14,Color("34291c"),1,true)
 
 
 # The catalogue and physics model (not UI-only values) supply every gauge.
@@ -354,29 +366,45 @@ func _back() -> void:
 			if changed: _activate("cancel")
 
 
+func _shade_left() -> void:
+	# One graduated scrim instead of a stack of opaque dashboard cards.
+	var a := safe.position.x
+	var b := right.x+WIDTH+12.0
+	var c := b+96.0
+	var t := safe.position.y
+	var d := safe.end.y
+	draw_rect(Rect2(a,t,b-a,d-t),Color("0c141bdd"))
+	draw_polygon(PackedVector2Array([Vector2(b,t),Vector2(c,t),Vector2(c,d),Vector2(b,d)]),PackedColorArray([Color("0c141bdd"),Color("0c141b00"),Color("0c141b00"),Color("0c141bdd")]))
+
+
 func _draw() -> void:
 	if not enabled or not ledger: return
 	buttons.clear()
+	_shade_left()
 	var x := right.x
 	var y := right.y
 	var bottom := safe.end.y-24.0
-	var card := Rect2(x,y,WIDTH,84)
-	_panel(card,Color("111617f7"),Color("4c4d43"),2)
-	draw_rect(Rect2(x,y,4,84),HI)
-	_text(Vector2(x+18,y+25),"N A R E K  /  MOTOR WORKS",15,HI,0,true)
-	_text(Vector2(x+18,y+56),"ТЮНИНГ-ГАРАЖ",26,TEXT,0,true)
-	_text(Vector2(x+18,y+76),"KX-81  •  МАСТЕРСКАЯ",12,MUTED,0,true)
-	_wallet()
-	var breadcrumb := "МАСТЕРСКАЯ"
-	if page=="groups": breadcrumb = Catalog.SECTIONS[section][0].to_upper()
-	elif page=="item": breadcrumb = Catalog.GROUPS[slot].to_upper()
-	elif page=="routes": breadcrumb = "ВЫБОР МАРШРУТА"
-	var nav := Rect2(x,y+94,WIDTH,44)
-	_panel(nav,Color("212926f7"),BORDER,2)
-	_text(Vector2(x+16,y+121),breadcrumb,16,TEXT,0,true)
+	# The workshop has the visual language of a personalised racing logbook.
+	draw_line(Vector2(x,y+4),Vector2(x+32,y+4),HI,3,true)
+	_text(Vector2(x+42,y+9),"N A R E K   /   M O T O R W O R K S",12,HI,0,true)
+	var heading := "Мастерская"
+	var trail := "KX-81   /   ТЮНИНГ"
+	if page=="groups":
+		heading = Catalog.SECTIONS[section][0]
+		trail = "МАСТЕРСКАЯ   /   КАТЕГОРИИ"
+	elif page=="item":
+		heading = Catalog.GROUPS[slot]
+		trail = "МАСТЕРСКАЯ   /   "+String(Catalog.SECTIONS[section][0]).to_upper()
+	elif page=="routes":
+		heading = "Маршрут"
+		trail = "KX-81   /   СВОБОДНЫЙ ЗАЕЗД"
+	_text(Vector2(x,y+57),heading,36,TEXT,0,true)
+	_text(Vector2(x,y+94),trail,12,MUTED,0,true)
 	if page!="home":
-		_button("back",Rect2(x+WIDTH-90,y+96,86,40),"‹ Назад",RAISED,TEXT,15)
-	var row_top := y+142
+		_button("back",Rect2(x+WIDTH-95,y+68,95,42),"‹ Назад",Color("1e2a30ce"),TEXT,15)
+	draw_line(Vector2(x,y+120),Vector2(x+WIDTH,y+120),Color("83909460"),1,true)
+	_wallet()
+	var row_top := y+130
 	match page:
 		"home": _home(row_top)
 		"groups": _groups(row_top)
@@ -388,46 +416,85 @@ func _draw() -> void:
 	for key in [hover_key,focus_key,pressed]:
 		if key!="" and buttons.has(key):
 			var rect: Rect2 = buttons[key]
-			draw_rect(rect.grow(-1),Color("ffbb53") if key==focus_key else Color("ffbb5370"),false,2)
-			if key==pressed: draw_rect(rect,Color("00000032"))
+			if key==focus_key: draw_rect(rect.grow(-1),HI,false,2)
+			if key==pressed: draw_rect(rect,Color("e6b46d20"))
 
 
 func _wallet() -> void:
-	var x := safe.end.x-222
-	var y := safe.position.y+22
-	_panel(Rect2(x,y,198,58),Color("111617f7"),Color("4c4d43"),2)
-	_coin(Vector2(x+24,y+29))
-	_text(Vector2(x+47,y+22),"БАЛАНС",12,MUTED,0,true)
-	_text(Vector2(x+179,y+42),str(ledger.balance),27,TEXT,2,true)
+	var x := safe.end.x-205.0
+	var y := safe.position.y+22.0
+	_chamfer(Rect2(x,y,181,62),Color("10191cdd"),12)
+	_coin(Vector2(x+25,y+31))
+	_text(Vector2(x+48,y+21),"КРЕДИТЫ",11,MUTED,0,true)
+	_text(Vector2(x+167,y+47),str(ledger.balance),30,TEXT,2,true)
+	draw_line(Vector2(x+48,y+27),Vector2(x+167,y+27),Color("68727480"),1,true)
 
 
 func _row(key: String, top: float, title: String, label := "", selected := false, muted := false, swatch = null) -> void:
 	var x := right.x
 	var r := Rect2(x,top,WIDTH,45)
-	var fill := Color("382d20fa") if selected else Color("151c20ef")
-	_panel(r,fill,Color("6d5636") if selected else Color("343e42"),2)
-	if selected: draw_rect(Rect2(x,top,4,45),HI)
+	var active := key!="" and key in [hover_key,focus_key,pressed]
+	if selected or active:
+		_chamfer(r,Color("5a452d9f") if selected else Color("63757d37"),7)
+		draw_line(Vector2(x,top+7),Vector2(x,top+36),HI if selected else MUTED,3,true)
+	draw_line(Vector2(x+3,top+44),r.end-Vector2(0,1),Color("82929839"),1,true)
 	if key!="": buttons[key] = r
-	var tx := x+15.0
+	var tx := x+13.0
 	if swatch is Color:
 		draw_circle(Vector2(x+20,top+23),10,Color("d4cbbe"))
 		draw_circle(Vector2(x+20,top+23),8,swatch)
-		tx = x+37.0
+		tx = x+38.0
 	var limit := r.end.x-14-tx
 	if label!="": limit -= ThemeDB.fallback_font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x+9
-	_text(Vector2(tx,top+28),title,17 if limit>=ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x else 15,MUTED if muted else TEXT,0,selected)
+	_text(Vector2(tx,top+29),title,19 if limit>=ThemeDB.fallback_font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x else 15,MUTED if muted else TEXT,0,selected)
 	if label!="":
-		_text(Vector2(r.end.x-14,top+28),label,15,MINT if label in ["На авто","Есть","Готово"] else (HI if selected else MUTED),2,true)
+		_text(Vector2(r.end.x-13,top+29),label,15,MINT if label in ["На авто","Есть","Готово"] else (HI if selected else MUTED),2,true)
+
+
+func _section_icon(p: Vector2, kind: int, c: Color) -> void:
+	match kind:
+		0:
+			# Open-ended service spanner, with a round box end.
+			draw_line(p+Vector2(-8,8),p+Vector2(7,-7),c,4,true)
+			draw_arc(p+Vector2(9,-9),6,0.0,PI*1.52,16,c,2,true)
+			draw_arc(p+Vector2(-9,9),5,0,TAU,20,c,2,true)
+		1:
+			# Machined rim.
+			draw_arc(p,13,0,TAU,24,c,2,true)
+			draw_arc(p,4,0,TAU,12,c,1.5,true)
+			for i in 5:
+				var a := TAU*i/5.0
+				var v := Vector2(cos(a),sin(a))
+				draw_line(p+v*5,p+v*11,c,2,true)
+		2:
+			# Inline powertrain silhouette.
+			draw_polyline(PackedVector2Array([p+Vector2(-14,-6),p+Vector2(-8,-6),p+Vector2(-8,-11),p+Vector2(7,-11),p+Vector2(7,-6),p+Vector2(13,-6),p+Vector2(13,8),p+Vector2(-10,8),p+Vector2(-14,3),p+Vector2(-14,-6)]),c,2,true)
+			draw_line(p+Vector2(-4,-16),p+Vector2(5,-16),c,2,true)
+			draw_line(p+Vector2(0,-16),p+Vector2(0,-11),c,2,true)
 
 
 func _home(top: float) -> void:
+	var x := right.x
+	var subtitles := ["Ремонт и реставрация","Кузов, цвет и характер","Мотор и ходовая часть"]
 	for i in 3:
-		var caption: String = Catalog.SECTIONS[i][0]
-		_row("tab/"+str(i),top+i*48,caption,["2 услуги","4 категории","6 категорий"][i],false)
-	_row("drive_row",top+144,"В заезд","›",false)
-	var y := top+199
-	_text(Vector2(right.x+12,y+12),"СОСТОЯНИЕ  %d%%   /   %s" % [ledger.condition,["Патина","Защита","Глянец"][ledger.restoration]],14,MINT if ledger.condition>40 else ERROR,0,true)
-	_text(Vector2(right.x+12,y+34),"Последний маршрут: "+Profile.NAMES[route],14,MUTED)
+		var y := top+i*58.0
+		var r := Rect2(x,y,WIDTH,54)
+		var key := "tab/"+str(i)
+		buttons[key] = r
+		var active := key in [hover_key,focus_key,pressed]
+		if active: _chamfer(r,Color("6b502f8c"))
+		_section_icon(Vector2(x+23,y+25),i,HI if active else Color("b6c7c7"))
+		_text(Vector2(x+51,y+23),Catalog.SECTIONS[i][0],23,TEXT,0,true)
+		_text(Vector2(x+52,y+42),subtitles[i],13,MUTED)
+		_text(Vector2(x+WIDTH-12,y+32),"›",27,HI if active else MUTED,2)
+		draw_line(Vector2(x,y+53),Vector2(x+WIDTH,y+53),Color("82929840"),1,true)
+	_row("drive_row",top+174,"Маршруты","›")
+	var y := top+237
+	_text(Vector2(x,y),"КУЗОВ  /  %s" % ["ПАТИНА","ЗАЩИТА","ГЛЯНЕЦ"][ledger.restoration],12,MUTED,0,true)
+	_text(Vector2(x+WIDTH,y),"%d%%" % ledger.condition,15,MINT if ledger.condition>40 else ERROR,2,true)
+	draw_rect(Rect2(x,y+10,WIDTH,3),Color("44555e"))
+	draw_rect(Rect2(x,y+10,WIDTH*ledger.condition/100.0,3),MINT if ledger.condition>40 else ERROR)
+	_text(Vector2(x,y+32),"ПОСЛЕДНИЙ  /  "+Profile.NAMES[route],13,MUTED)
 
 
 func _groups(top: float) -> void:
@@ -487,28 +554,26 @@ func _route_menu(top: float) -> void:
 
 func _stats_panel(y: float) -> void:
 	var x := right.x
-	_panel(Rect2(x,y,WIDTH,154),Color("12191def"),Color("48514f"),2)
-	_text(Vector2(x+12,y+21),"ХАРАКТЕРИСТИКИ",14,TEXT,0,true)
-	_text(Vector2(x+WIDTH-12,y+21),"оценка • сухо",12,MUTED,2)
+	draw_line(Vector2(x,y+4),Vector2(x+WIDTH,y+4),Color("83909470"),1,true)
+	_text(Vector2(x,y+24),"KX-81  /  ТЕЛЕМЕТРИЯ",12,HI,0,true)
+	_text(Vector2(x+WIDTH,y+24),"СУХОЙ СТЕНД",11,MUTED,2)
 	if stats.size()!=4: return
-	var names := ["Лимит скорости","Разгон 0–100","Торможение 100–0","Сцепление шин"]
+	var names := ["ЛИМИТ СКОРОСТИ","РАЗГОН 0–100","ТОРМОЖЕНИЕ 100–0","СЦЕПЛЕНИЕ ШИН"]
 	var units := ["км/ч","с","м","%"]
-	var current := [stats[0]/210.0,clampf(1.0-stats[1]/30.0,0,1),clampf(1.0-stats[2]/60.0,0,1),stats[3]/125.0]
-	var old := [fitted_stats[0]/210.0,clampf(1.0-fitted_stats[1]/30.0,0,1),clampf(1.0-fitted_stats[2]/60.0,0,1),fitted_stats[3]/125.0]
 	for i in 4:
-		var row := y+40+i*27
+		var col := i%2
+		var row := int(i/2.0)
+		var px := x+col*(WIDTH*0.5+8.0)
+		var py := y+39.0+row*49.0
 		var preview_diff := absf(stats[i]-fitted_stats[i])>0.02
-		var value: String = (("%.1f" if i==1 or i==2 else "%.0f") % stats[i])+" "+units[i]
-		_text(Vector2(x+12,row),names[i],14,MUTED)
-		_text(Vector2(x+WIDTH-12,row),value,14,HI if preview_diff else TEXT,2,true)
-		for j in 12:
-			var seg := Rect2(x+13+j*27,row+5,24,5)
-			draw_rect(seg,BORDER)
-			var filled := clampf(current[i]*12-j,0,1)
-			if filled>0: draw_rect(Rect2(seg.position,Vector2(seg.size.x*filled,5)),HI if preview_diff else Color("c9c9bb"))
-			if preview_diff and old[i]*12>j and old[i]*12<=j+1:
-				var px := seg.position.x+seg.size.x*clampf(old[i]*12-j,0,1)
-				draw_line(Vector2(px,row+3),Vector2(px,row+12),MINT,2)
+		var number: String = ("%.1f" if i==1 or i==2 else "%.0f") % stats[i]
+		_text(Vector2(px,py+4),names[i],11,MUTED)
+		_text(Vector2(px,py+29),number,23,HI if preview_diff else TEXT,0,true)
+		var w := ThemeDB.fallback_font.get_string_size(number,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x
+		_text(Vector2(px+w+7,py+28),units[i],12,MUTED)
+		if preview_diff:
+			draw_circle(Vector2(px+w+42,py+19),3,MINT)
+		draw_line(Vector2(px,py+36),Vector2(px+WIDTH*0.5-15,py+36),Color("82929830"),1,true)
 
 
 func _action_panel(bottom: float) -> void:
@@ -520,7 +585,7 @@ func _action_panel(bottom: float) -> void:
 	if page!="item":
 		_button("drive",Rect2(safe.end.x-203,bottom-55,179,55),"В заезд  →",HI,INK,19)
 		if page=="home":
-			_text(Vector2(x+12,y+18),"ВЫБЕРИТЕ РАЗДЕЛ",13,MUTED,0,true)
+			_text(Vector2(x+12,y+18),"NAREK MOTORWORKS  /  ГАРАЖ",12,MUTED,0,true)
 		return
 	var action := _action()
 	var cost := 0 if action=="install" else int(_part()[2])
@@ -553,8 +618,22 @@ func _action_panel(bottom: float) -> void:
 
 func _camera_controls(bottom: float) -> void:
 	var y := bottom-60.0
-	_button("left",Rect2(center-166,y,74,60),"‹",PANEL,TEXT,34,BORDER)
-	_button("zoom",Rect2(center-81,y+5,162,50),"Отдалить" if zoomed else "Приблизить",PANEL,TEXT,17,BORDER)
-	_button("right",Rect2(center+92,y,74,60),"›",PANEL,TEXT,34,BORDER)
+	var frame := Rect2(center-166,y,332,60)
+	_chamfer(frame,Color("10191ddb"),12)
+	_text(Vector2(center,y-12),"ОБЗОР  /  КАМЕРА",11,Color("d5d7c9"),1,true)
+	var left := Rect2(center-166,y,74,60)
+	var middle := Rect2(center-81,y+5,162,50)
+	var right_button := Rect2(center+92,y,74,60)
+	buttons["left"] = left
+	buttons["zoom"] = middle
+	buttons["right"] = right_button
+	for key in ["left","zoom","right"]:
+		if key in [hover_key,focus_key,pressed]:
+			draw_rect(buttons[key],Color("e6b46d21"))
+	draw_line(Vector2(center-88,y+12),Vector2(center-88,y+48),Color("83909470"),1,true)
+	draw_line(Vector2(center+88,y+12),Vector2(center+88,y+48),Color("83909470"),1,true)
+	_text(left.get_center()+Vector2(0,10),"‹",32,HI,1,true)
+	_text(middle.get_center()+Vector2(0,6),"Отдалить" if zoomed else "Приблизить",17,TEXT,1,true)
+	_text(right_button.get_center()+Vector2(0,10),"›",32,HI,1,true)
 	if changed:
-		_button("cancel",Rect2(center-92,y-50,184,44),"Примерка   ×",INK,HI,16,HI)
+		_button("cancel",Rect2(center-92,y-67,184,44),"Примерка   ×",INK,HI,16,HI)
