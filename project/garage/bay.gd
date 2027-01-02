@@ -132,9 +132,14 @@ func _shell() -> void:
 		dark.box(Vector3(mid,3.42,-5.278),Vector3(3.38,0.93,0.035),BLACK)
 		for i in 5:
 			var x := mid-1.32+i*0.66
-			lights.box(Vector3(x,3.42,-5.237),Vector3(0.615,0.83,0.035),Color("9dc7dc") if i%2==0 else Color("a8d0e1"))
-			# A softened upper reflection and lower dark transom.
-			lights.box(Vector3(x,3.63,-5.209),Vector3(0.58,0.055,0.013),Color("d5edf4"))
+			# Diffuse daylight falls off near the dusty sill. Vertex tints keep
+			# the clerestory in the same unlit batch as the ceiling tubes.
+			var edge := 0.307
+			lights.face(Vector3(x-edge,3.005,-5.22),Vector3(x+edge,3.005,-5.22),
+				Vector3(x+edge,3.835,-5.22),Vector3(x-edge,3.835,-5.22),Color("bdddef"))
+			var sill := Color("698798") if i%2==0 else Color("7997a1")
+			lights.colours[-4] = sill
+			lights.colours[-3] = sill
 			metal.box(Vector3(x,3.29,-5.181),Vector3(0.66,0.032,0.04),CHARCOAL)
 		for dx in [-1.67,-1.0,-0.33,0.33,1.0,1.67]:
 			metal.box(Vector3(mid+dx,3.42,-5.154),Vector3(0.055,0.96,0.09),STEEL)
@@ -243,8 +248,8 @@ func _mount_props() -> void:
 	_print_at(Vector3(4.13,1.99,-3.777),0.52,Rect2(0,592,304,432),-0.045)
 	metal.box(Vector3(4.14,2.33,-3.766),Vector3(0.13,0.068,0.03),STEEL)
 	_print_at(Vector3(5.31,2.29,-3.798),0.69,Rect2(648,476,376,108),-0.037)
-	_print_at(Vector3(7.72,1.85,-5.31),1.23,Rect2(320,592,348,432),0.014)
-	_print_at(Vector3(-7.88,1.86,-5.31),1.19,Rect2(676,592,348,432),-0.03)
+	_print_at(Vector3(7.60,1.965,-5.31),1.03,Rect2(320,592,348,432),0.014)
+	_print_at(Vector3(-7.54,1.964,-5.31),1.01,Rect2(676,592,348,432),-0.03)
 	var extinguisher := Vector3(6.62,0.91,-4.88)
 	paint.cylinder(extinguisher,Vector3.UP,0.50,0.11,0.11,RED,18)
 	paint.cylinder(extinguisher+Vector3.UP*0.283,Vector3.UP,0.07,0.11,0.063,RED,18)
@@ -257,9 +262,20 @@ func _mount_props() -> void:
 func _service_equipment() -> void:
 	# Horizontal compressed-air tank with real end caps, motor, gauges and hose.
 	var air := Vector3(-7.16,0.53,-3.85)
-	paint.cylinder(air,Vector3.RIGHT,1.02,0.32,0.32,Color("52656a"),24)
+	var enamel := Color("52656a")
+	paint.cylinder(air,Vector3.RIGHT,0.92,0.32,0.32,enamel,24,false)
 	for s in [-1.0,1.0]:
-		paint.cylinder(air+Vector3.RIGHT*s*0.54,Vector3.RIGHT*s,0.14,0.32,0.23,Color("52656a"),24)
+		# Shallow spun-steel end caps share rings with the shell. Open
+		# sections avoid coplanar discs and preserve the smooth silhouette.
+		var axis: Vector3 = Vector3.RIGHT*s
+		var profile := [Vector2(0.46,0.32),Vector2(0.52,0.304),
+			Vector2(0.578,0.25),Vector2(0.62,0.154),Vector2(0.64,0.0)]
+		for j in range(1,profile.size()):
+			var a: Vector2 = profile[j-1]
+			var b: Vector2 = profile[j]
+			paint.cylinder(air+axis*((a.x+b.x)*0.5),axis,b.x-a.x,a.y,b.y,enamel,24,false)
+		metal.cylinder(air+axis*0.45,axis,0.019,0.324,0.324,STEEL,24,false)
+		chrome.cylinder(air+axis*0.643,axis,0.033,0.037,0.037,CHROME,6)
 		rubber.cylinder(air+Vector3(s*0.34,-0.33,0.28),Vector3.BACK,0.10,0.15,0.15,RUBBER,18)
 		metal.box(air+Vector3(s*0.31,-0.43,-0.20),Vector3(0.15,0.19,0.16),STEEL)
 	metal.box(air+Vector3.UP*0.33,Vector3(0.56,0.085,0.40),CHARCOAL)
@@ -269,6 +285,11 @@ func _service_equipment() -> void:
 	metal.cylinder(air+Vector3(0.18,0.56,0),Vector3.UP,0.22,0.105,0.105,STEEL,16)
 	chrome.cylinder(air+Vector3(0.31,0.66,0.13),Vector3.BACK,0.044,0.074,0.074,CHROME,16)
 	paint.cylinder(air+Vector3(0.31,0.66,0.157),Vector3.BACK,0.012,0.058,0.058,IVORY,16)
+	for j in 9:
+		var angle := -0.56+j*0.53
+		var tick := Vector3(cos(angle),sin(angle),0)
+		var centre := air+Vector3(0.31,0.66,0.166)
+		dark.beam(centre+tick*0.038,centre+tick*0.052,0.004,0.004,RED if j<=1 else BLACK)
 	dark.beam(air+Vector3(0.31,0.66,0.168),air+Vector3(0.34,0.69,0.168),0.006,0.006,BLACK)
 	for i in 4:
 		var center := Vector3(-7.18,0.78,-4.65+i*0.025)
@@ -281,10 +302,17 @@ func _service_equipment() -> void:
 	for i in 2:
 		var p := Vector3(8.11+0.57*i,0.45,-4.45)
 		paint.cylinder(p,Vector3.UP,0.89,0.25,0.25,Color("505b5b").lerp(Color("716542"),i),24)
-		for dy in [-0.36,0.0,0.36]:
-			metal.cylinder(p+Vector3.UP*dy,Vector3.UP,0.036,0.26,0.26,STEEL,24,false)
+		for dy in [-0.435,-0.175,0.175,0.435]:
+			var band: Vector3 = p+Vector3.UP*dy
+			metal.cylinder(band,Vector3.UP,0.018,0.258,0.258,STEEL,24,false)
+			for side in [-1.0,1.0]:
+				metal.cylinder(band+Vector3.UP*side*0.014,Vector3.UP*side,0.010,0.258,0.249,STEEL,24,false)
 		chrome.cylinder(p+Vector3(0.095,0.46,0),Vector3.UP,0.041,0.044,0.044,CHROME,10)
-		paint.box(p+Vector3.BACK*0.254,Vector3(0.20,0.16,0.009),IVORY)
+		var label := p+Vector3(0,0.022*i,0.254)
+		paint.box(label,Vector3(0.20,0.16,0.009),IVORY)
+		paint.box(label+Vector3(0,0.048,0.006),Vector3(0.18,0.035,0.004),RED if i==0 else GOLD)
+		for row in 3:
+			dark.box(label+Vector3(-0.021,0.008-row*0.019,0.006),Vector3(0.116,0.006,0.004),CHARCOAL)
 
 func _floor_details() -> void:
 	# Functional trench drain along the rear working area.
