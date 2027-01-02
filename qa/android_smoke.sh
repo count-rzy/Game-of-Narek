@@ -83,7 +83,15 @@ if [[ -n "${PREVIOUS_APK:-}" ]]; then
   sleep 3
   if [[ "${PREVIOUS_GARAGE:-0}" == 1 ]]; then
     wait_game_focus
-    adb shell input tap 521 492
+    if [[ "${PREVIOUS_MOTORWORKS:-0}" == 1 ]]; then
+      adb shell input tap 875 500
+      sleep 2
+      adb shell input tap 150 140
+      sleep 2
+      adb shell input tap 150 490
+    else
+      adb shell input tap 521 492
+    fi
     wait_for_log "NAREK_ROAD_VISIBLE orange" 150
     sleep 2
   fi
