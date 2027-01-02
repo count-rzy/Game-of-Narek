@@ -123,7 +123,13 @@ gas_pid=$!
 sleep 6
 adb exec-out screencap -p > build/android-drive.png
 wait "$gas_pid"
-adb shell input swipe 212 474 212 474 560
+# On the wheels preview, steer from the newly visible upper-right area.
+# At 960x540 the old right hit area stopped before x=223.
+if [[ -n "${PREVIEW_1_APK:-}" ]]; then
+  adb shell input swipe 246 429 246 429 560
+else
+  adb shell input swipe 212 474 212 474 560
+fi
 adb exec-out screencap -p > build/android-steer.png
 adb shell input swipe 789 474 789 474 6200 &
 brake_pid=$!
@@ -248,3 +254,45 @@ echo "ANDROID_WEATHER_OK"
 adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.log
 if adb logcat -d -b events | grep -E "am_anr.*com\.countrzy\.gameofnarek"; then exit 1; fi
 if grep -E 'SCRIPT ERROR|SHADER ERROR|FATAL EXCEPTION|Parse Error|NAREK_QA_CRASH_FAIL|NAREK_QA_WEATHER_FAIL' build/{game,android}.log; then exit 1; fi
+
+# The direct 0.8.1 upgrade and the entire smoke run above are independent
+# of this equal-versionCode check. Do not uninstall or clear the saved game.
+function reopen_upgrade() {
+  local apk="$1" color="$2"
+  adb shell am force-stop "$pkg"
+  adb logcat -b main -c
+  install_and_settle -r "$apk"
+  adb shell am start -W -n "$activity"
+  wait_for_log NAREK_RENDERED 150
+  wait_game_focus
+  test "$(read_state NAREK_PROFILE)" = "$restored"
+  wait_for_log "NAREK_GARAGE $expected $color"
+  sleep 3
+}
+if [[ -n "${PREVIEW_1_APK:-}" ]]; then
+  # Keep the crash/weather log before clearing main for each fresh launch.
+  cp build/android.log build/android-qa.log
+  adb shell am force-stop "$qa_pkg"
+  reopen_upgrade "$PREVIEW_1_APK" blue
+  # Write a fresh save with the published preview via its real style tab.
+  adb shell input tap 784 50
+  sleep 2
+  adb shell input tap 784 184
+  sleep 2
+  adb shell input tap 784 485
+  wait_for_log "NAREK_SHOP install paint orange $expected"
+  adb logcat -d -s godot:V > build/preview-1-game.log
+  reopen_upgrade build/Game-of-Narek.apk orange
+  # The purchased blue paint must still be owned (no new charge).
+  adb shell input tap 784 50
+  sleep 2
+  adb shell input tap 784 229
+  sleep 2
+  adb shell input tap 784 485
+  wait_for_log "NAREK_SHOP install paint blue $expected"
+  adb exec-out screencap -p > build/android-preview-upgrade.png
+  adb logcat -d -s godot:V > build/preview-upgrade.log
+  if adb logcat -d -b events | grep -E "am_anr.*com\.countrzy\.gameofnarek"; then exit 1; fi
+  if grep -E 'SCRIPT ERROR|SHADER ERROR|FATAL EXCEPTION|Parse Error' build/{preview-1-game,preview-upgrade}.log; then exit 1; fi
+  echo "PREVIEW_1_UPGRADE_OK $restored orange -> owned blue" | tee -a build/upgrade.log
+fi

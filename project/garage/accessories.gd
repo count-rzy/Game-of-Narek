@@ -1,37 +1,6 @@
 extends RefCounted
 const Batch = preload("../art/mesh_builder.gd")
-const Coach = preload("../art/coachwork.gd")
 const DARK := Color("181b20")
-const METAL := Color("929ba6")
-
-## Swap only the actual alloy; GLB tyre, rotor and caliper are never replaced.
-## All three choices share the same 0.262 m bead radius and 0.137 m envelope.
-static func rim(kind: int,s: float) -> ArrayMesh:
-	var m:=Batch.new()
-	var axis:=Vector3.RIGHT*s
-	var spokes:=6 if kind==1 else 10
-	var alloy:=Color("b9864e") if kind==1 else Color("d0dce5")
-	Coach._revolve(m,axis,[Vector2(-0.111,0.244),Vector2(-0.107,0.259),Vector2(0.103,0.259),Vector2(0.127,0.260),Vector2(0.137,0.254),Vector2(0.137,0.241),Vector2(0.113,0.235),Vector2(-0.111,0.244)],alloy,48)
-	var hub:=axis*0.112
-	Coach.ring(m,hub+axis*0.016,axis,0.238,0.253,0.003,METAL,48)
-	for i in spokes:
-		var ray:=Vector3.UP.rotated(axis,TAU*i/spokes)
-		var cross:=axis.cross(ray)
-		var root:=hub+ray*0.055
-		var end:=axis*0.122+ray.rotated(axis,0.06)*0.240
-		if kind==1:
-			m.face(root-cross*0.028,root+cross*0.028,end+cross*0.023,end-cross*0.023,alloy)
-			m.beam(root-axis*0.009,end-axis*0.009,0.022,0.04,alloy)
-		else:
-			m.beam(root-cross*0.013,end-cross*0.026,0.017,0.017,alloy)
-			m.beam(root+cross*0.013,end+cross*0.026,0.017,0.017,alloy)
-	m.cylinder(hub,axis,0.034,0.072,0.067,alloy,32)
-	m.cylinder(hub+axis*0.017,axis,0.008,0.035,0.035,DARK,24)
-	for j in 5:
-		var v:=Vector3.UP.rotated(axis,TAU*j/5.0)
-		m.cylinder(hub+axis*0.018+v*0.048,axis,0.010,0.009,0.009,METAL,8)
-	m.smooth_normals(0.86)
-	return m.to_mesh()
 
 # Closed sculpted skin (each ring runs around the section), not floating
 # triangular plates. The track wing has a section with real thickness.

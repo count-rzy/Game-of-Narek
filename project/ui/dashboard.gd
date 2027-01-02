@@ -19,6 +19,10 @@ const DIAL_ARC_START := PI-0.16
 const DIAL_ARC_END := TAU+0.16
 const DIAL_RADIUS := Vector2(118,72)
 const TICKS := 36
+const STEER_TARGET := Vector2(158,150)
+const STEER_FACE := Vector2(122,112)
+const STEER_GAP := 20.0
+const TOUCH_PAD := 5.0
 var ledger: Ledger
 
 const AMBER := Color("ffbd52")
@@ -60,7 +64,6 @@ func _layout() -> void:
 
 
 func _configure_layout(area: Rect2) -> void:
-	# Existing hit targets are unchanged at the game's 1280 x 720 base viewport.
 	# A narrow safe inset moves the whole touch layout inward, never clips a button.
 	safe = area
 	var l := safe.position.x+34
@@ -72,8 +75,8 @@ func _configure_layout(area: Rect2) -> void:
 	dial_center = Vector2(safe.get_center().x,safe.end.y-79)
 	dial_scale = minf(1.0,maxf(0.60,(safe.size.x-660.0)/280.0))
 	buttons = {
-		"left":Rect2(l,bottom-116,122,116),
-		"right":Rect2(l+136,bottom-116,122,116),
+		"left":Rect2(Vector2(l,bottom-STEER_TARGET.y),STEER_TARGET),
+		"right":Rect2(Vector2(l+STEER_TARGET.x+STEER_GAP,bottom-STEER_TARGET.y),STEER_TARGET),
 		"brake":Rect2(r-252,bottom-116,117,116),
 		"gas":Rect2(r-121,bottom-154,121,154),
 		"pause":Rect2(r-63,top,63,63),
@@ -189,7 +192,7 @@ func _contact(index: int, p: Vector2, down: bool, initial: bool) -> void:
 			return
 	if not paused:
 		for action in ["left","right","brake","gas"]:
-			if buttons[action].grow(5).has_point(p):
+			if buttons[action].grow(TOUCH_PAD).has_point(p):
 				fingers[index] = action
 				return
 
@@ -247,25 +250,26 @@ func _control_face(key: String) -> void:
 	var hit: Rect2 = buttons[key]
 	var amount: float = press[key]
 	var accent := RED if key=="brake" else AMBER
-	# Each smaller face is centred over the familiar, unchanged touch area.
+	# Animate the artwork only. The full target stays active while held.
+	var steering := key in ["left","right"]
 	var p := hit.get_center()+Vector2(0,amount*2.5)
 	var scale := 1.0-0.075*amount
-	var face := Vector2(94,86) if key in ["left","right"] else Vector2(90,120 if key=="gas" else 90)
+	var face := STEER_FACE if steering else Vector2(90,120 if key=="gas" else 90)
 	face*=scale
 	var r := Rect2(p-face*0.5,face)
 	var fg := WHITE.lerp(accent,amount*0.87)
 	var base := Color(0.026,0.046,0.06,0.72).lerp(Color(accent.r*0.21,accent.g*0.21,accent.b*0.21,0.9),amount)
 	var border := Color(0.84,0.90,0.94,0.50).lerp(accent,amount)
-	_plate(r,base,border,14.0*scale)
+	_plate(r,base,border,(18.0 if steering else 14.0)*scale)
 	# A small accent rail is visible without flooding the road with solid colour.
 	draw_line(r.position+Vector2(19,1),Vector2(r.end.x-19,r.position.y+1),fg,1.6,true)
-	if key in ["left","right"]:
+	if steering:
 		var direction := -1.0 if key=="left" else 1.0
-		var points := PackedVector2Array([Vector2(-7,-13),Vector2(6,0),Vector2(-7,13)])
+		var points := PackedVector2Array([Vector2(-1,-17),Vector2(16,0),Vector2(-1,17)])
 		for i in points.size():
 			points[i]=p+Vector2(direction*points[i].x,points[i].y)*scale
-		draw_polyline(points,fg,5.0*scale,true)
-		draw_line(p+Vector2(direction*6,0)*scale,p+Vector2(-19*direction,0)*scale,fg,3.0*scale,true)
+		draw_polyline(points,fg,6.5*scale,true)
+		draw_line(p+Vector2(direction*16,0)*scale,p-Vector2(direction*16,0)*scale,fg,4.0*scale,true)
 	else:
 		# A machined pedal silhouette, inset textured ribs and a clear Russian label.
 		var h := 49.0 if key=="gas" else 33.0
@@ -386,7 +390,7 @@ func _draw() -> void:
 		# Contextual hint beside the controls, never over the car or centre view.
 		var mobile := OS.get_name()=="Android"
 		var p := Vector2(safe.end.x-34-width if mobile else safe.position.x+34,
-			buttons.gas.position.y-36 if mobile else buttons.left.position.y-30)
+			buttons.gas.position.y-36 if mobile else buttons.left.position.y-36)
 		_plate(Rect2(p,Vector2(width,28)),Color(0.02,0.032,0.043,0.82),EDGE,6)
 		_text(p+Vector2(width/2,19),info,14,WHITE,true)
 	if ledger.notice_time>0:

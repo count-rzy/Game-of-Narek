@@ -1,7 +1,7 @@
 extends Node3D
 ## KX-81: exact owner-approved v5 mesh. Local -Z forward, lengths in metres.
 const Model = preload("vehicles/Narek-KX81-v5.glb")
-const MeshBatch = preload("mesh_builder.gd")
+const WheelModel = preload("vehicles/KX81-Wheels.glb")
 const Parts = preload("../garage/accessories.gd")
 const Catalog = preload("../garage/catalog.gd")
 const Suspension = preload("../driving/suspension.gd")
@@ -10,9 +10,9 @@ var wheels: Array[Node3D] = []
 var spins: Array[Node3D] = []
 var wheel_tyres: Array[MeshInstance3D] = []
 var wheel_alloys: Array[MeshInstance3D] = []
+var wheel_rotors: Array[MeshInstance3D] = []
 var wheel_calipers: Array[MeshInstance3D] = []
 var stock_alloys: Array[Mesh] = []
-var stock_alloy_materials: Array[Material] = []
 var materials: Dictionary = {}
 var rust := ShaderMaterial.new()
 var glass := ShaderMaterial.new()
@@ -21,10 +21,10 @@ var brake: ShaderMaterial
 var wear := Vector2(-1,-1)
 var spin := 0.0
 var ride_height := 0.0
-var rims := {}
+var rims: Dictionary[String,Mesh] = {}
+var tyres: Dictionary[String,Mesh] = {}
 var aero := MeshInstance3D.new()
 var kits := {}
-var fit_material := MeshBatch.paint(0.26,0.76)
 var aero_finish: ShaderMaterial
 var _wet_trim: Array[ShaderMaterial] = []
 var _body_water := -1.0
@@ -75,6 +75,15 @@ func _ready() -> void:
 	for material in [rust,glass]:
 		for route_name: String in ["alpine","winter","japan"]:
 			material.set_shader_parameter("sky_"+route_name,load("res://art/terrain/sky_"+route_name+".jpg"))
+	# Blender exports one right-hand assembly in metres. Keep its PBR materials
+	# attached to the shared meshes; repeated garage previews only swap resources.
+	var options := WheelModel.instantiate()
+	for entry: Array in Catalog.PARTS["rims"]:
+		rims[entry[0]] = (options.find_child("Rim_"+entry[0],true,false) as MeshInstance3D).mesh
+	for entry: Array in Catalog.PARTS["tires"]:
+		tyres[entry[0]] = (options.find_child("Tyre_"+entry[0],true,false) as MeshInstance3D).mesh
+	var rotor := (options.find_child("Brake_Rotor",true,false) as MeshInstance3D).mesh
+	options.free()
 	# The exact four GLB pivot nodes become steering uprights. Spin is a separate
 	# nested assembly: tyres, wheels and discs spin, calipers stay upright.
 	var root_names := ["Wheel_FL","Wheel_RL","Wheel_FR","Wheel_RR"]
@@ -100,12 +109,21 @@ func _ready() -> void:
 				wheel_calipers.append(mesh)
 			else:
 				mesh.reparent(rolling,false)
-				if role=="Tyre":
-					wheel_tyres.append(mesh)
-				elif role=="Wheel_Alloy":
-					wheel_alloys.append(mesh)
-					stock_alloys.append(mesh.mesh)
-					stock_alloy_materials.append(material)
+				# Face the metalwork outwards. The directional tyre has lettering
+				# on both sidewalls and rolls in the same direction on both sides.
+				if role!="Tyre" and side<0.0:
+					mesh.rotation.y = PI
+				match role:
+					"Tyre":
+						mesh.mesh = tyres["factory"]
+						wheel_tyres.append(mesh)
+					"Wheel_Alloy":
+						mesh.mesh = rims["steel"]
+						wheel_alloys.append(mesh)
+						stock_alloys.append(mesh.mesh)
+					"Brake_Rotor":
+						mesh.mesh = rotor
+						wheel_rotors.append(mesh)
 	asset.queue_free()
 	shell.add_child(aero)
 	aero_finish = ShaderMaterial.new()
@@ -170,18 +188,11 @@ func equip(fit: Dictionary, stage: int, indoor: bool) -> void:
 	glass.set_shader_parameter("indoor",indoor)
 	for role in ["LED_Ruby_Red","LED_Cool_White","LED_Indicator"]:
 		materials[role].material_override.set_shader_parameter("lens_type",lamp)
-	var kind: int = Catalog.value(fit,"rims")
+	var alloy: Mesh = rims.get(fit.get("rims",""),rims["steel"])
+	var tyre: Mesh = tyres.get(fit.get("tires",""),tyres["factory"])
 	for i in wheels.size():
-		var side := signf(wheels[i].position.x)
-		var mesh := wheel_alloys[i]
-		if kind==0:
-			mesh.mesh=stock_alloys[i]
-			mesh.material_override=stock_alloy_materials[i]
-		else:
-			var key := Vector2i(kind,int(side))
-			if not rims.has(key): rims[key]=Parts.rim(kind,side)
-			mesh.mesh=rims[key]
-			mesh.material_override=fit_material
+		wheel_alloys[i].mesh = alloy
+		wheel_tyres[i].mesh = tyre
 	var kit: int = Catalog.value(fit,"aero")
 	if kit!=0 and not kits.has(kit): kits[kit]=Parts.kit(kit)
 	aero.mesh=kits.get(kit,null)

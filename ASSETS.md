@@ -93,4 +93,33 @@ car model was imported. Asset SHA-256:
 `10cf0ab83de6b243aac6951ad3772ed1132fed5ea66152281f2ccb38fcb86440`.
 The game's material adapters preserve its geometry, all four independent
 wheel nodes and original mesh material roles. Photo corrosion/sky sources
-listed above are reused; custom garage rims and aero are generated locally.
+listed above are reused. The aero kits are generated in the game.
+
+## 0.9.0 wheels
+
+The editable Blender scene is `qa/source/KX81-Wheels.blend`. Its game export is
+`project/art/vehicles/KX81-Wheels.glb`. The workshop combines a seven-pair
+factory alloy, six-spoke bronze R21 or ten-blade polished R21 with a touring,
+sport or semi-slick casing. The three tyre moulds have different grooves,
+shoulder cuts and sidewall lettering. The game uses one surface each for
+tyre, alloy, ventilated rotor and the retained v5 caliper. Only the first
+three rotate. Both sides use the same tread direction.
+
+Rebuild from the repository root with Python 3, NumPy, Pillow, the DejaVu
+Sans Condensed Bold Oblique font, Blender 4.3.2 and Godot 4.8.
+
+```sh
+python3 qa/bake_tyres.py
+blender -b --factory-startup --python-exit-code 1 -P qa/kx81_wheels.py -- --render
+godot --headless --path project --import
+godot --headless --path project --script ../qa/wheels_test.gd
+godot --headless --path project --script ../qa/steering_test.gd
+```
+
+The script exports just the seven part meshes, then saves an editable scene
+with packed textures, a studio and a reference v5 caliper to
+`build/wheels/KX81-Wheels.blend`. Toggle a Rim and a Tyre in the Outliner
+to edit another pairing. Omit `-- --render` to skip the three Cycles stills.
+Godot extracts the embedded normal and rubber maps beside the GLB. The
+catalogue IDs, prices, collision model, four hardpoints and suspension
+insets come from the existing game.

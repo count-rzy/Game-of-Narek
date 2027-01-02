@@ -51,8 +51,10 @@ func run() -> void:
 	# The release smoke test uses these nominal touch centres; do not shrink them.
 	var initial_safe: Rect2=hud.safe
 	hud._configure_layout(Rect2(0,0,1280,720))
-	check(hud.buttons.left==Rect2(34,574,122,116),"left target unchanged")
-	check(hud.buttons.right==Rect2(170,574,122,116),"right target unchanged")
+	check(hud.buttons.left==Rect2(34,540,158,150),"enlarged left target")
+	check(hud.buttons.left.has_point(Vector2(95,632)),"legacy left centre still works")
+	check(hud.buttons.right==Rect2(212,540,158,150),"enlarged right target")
+	check(hud.buttons.right.has_point(Vector2(231,632)),"legacy right centre still works")
 	check(hud.buttons.gas==Rect2(1125,536,121,154),"gas target unchanged")
 	check(hud.buttons.brake==Rect2(994,574,117,116),"brake target unchanged")
 	check(hud.buttons.pause==Rect2(1183,24,63,63),"pause target unchanged")

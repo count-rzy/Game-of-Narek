@@ -297,9 +297,9 @@ func _bay_ui() -> void:
 		var middle := (x+228+end-170)*0.5
 		_button("cancel",Rect2(middle-92,y+8,184,49),"Примерка    ×",INK,HI,18,HI)
 	var row := bottom-146
-	_button("left",Rect2(center-151,row,62,50),"‹",PANEL,TEXT,32,BORDER)
+	_button("left",Rect2(center-166,row-5,74,60),"‹",PANEL,TEXT,36,BORDER)
 	_button("zoom",Rect2(center-81,row,162,50),"Отдалить" if zoomed else "Приблизить",PANEL,TEXT,17,BORDER)
-	_button("right",Rect2(center+89,row,62,50),"›",PANEL,TEXT,32,BORDER)
+	_button("right",Rect2(center+92,row-5,74,60),"›",PANEL,TEXT,36,BORDER)
 	var health := ledger.condition
 	var green := MINT if health>40 else ERROR
 	var info := w-246
