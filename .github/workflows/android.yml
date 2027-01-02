@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081, preview/0.9.0, preview/0.9.0-wheels]
+    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081, preview/0.9.0, preview/0.9.0-wheels, feature/audio-realism]
   workflow_dispatch:
 
 permissions:
@@ -58,6 +58,7 @@ jobs:
           grep -q ECONOMY_COLLISIONS_OK build/test.log
           grep -q GARAGE_TEST_OK build/garage.log
           grep -q AUDIO_TEST_OK build/audio.log
+          grep -q AUDIO_REALISM_OK build/audio.log
           grep -q CRASH_TEST_OK build/crash.log
           grep -q PBR_TEST_OK build/pbr.log
           grep -q HUD_TEST_OK build/hud.log

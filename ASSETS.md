@@ -22,6 +22,41 @@
 - Остальные `project/audio/*.wav` — оригинальные процедурные эффекты из осцилляторов и фильтрованного шума. `python qa/bake_audio.py` воспроизводит их; `qa/prepare_engine_samples.py` готовит записи. NumPy и SciPy нужны только для подготовки ассетов.
 
 
+## Audio realism preview (после 0.9.0)
+
+Новый микс не содержит музыки. Используются реальные полевые записи и оригинальные короткие механические эффекты. Указанные источники — CC0 1.0, лицензия подтверждена на страницах Freesound; публичные HQ MP3-превью преобразованы в моно PCM16/24 кГц. Исходные MP3 и длинные WAV не включаются в репозиторий или APK.
+
+| Ассет | Источник / автор | SHA-256 исходного HQ preview |
+| --- | --- | --- |
+| engine.wav | [Car acceleration inside](https://freesound.org/people/billgrip/sounds/490849/) — billgrip, более длинный стабильный диапазон салонной записи | 08fc0e8245391999eaeea7af5d88d29f7248d71fc1321d6d59dd453c26d81468 |
+| engine_high.wav | [Car Engine Contact Recording-Mini Cooper S 2019.wav](https://freesound.org/people/TheLittleCrow/sounds/669618/) — TheLittleCrow, устойчивый диапазон около 123 Гц, мягко отфильтрованный контактный микрофон | 5f487dd82d5c4a75e44e651dcaa9c48617d36c0e475cb167987ebc57dba9f07d |
+| gravel.wav | [Car driving on a gravel dirt road, close recording of front wheel from outside](https://freesound.org/people/felix.blume/sounds/685231/) — felix.blume | 2ccfbacf5e6d7196f16525d3549b299907569fef30a6f1f0f2ebe4925d33f3cc |
+| skid.wav | [Chrysler LHS tire squeal 01](https://freesound.org/people/audible-edge/sounds/71736/) — audible-edge, мягкий участок реального трения шины, приглушён | 13d94db3651156da567c71bc6e7eed62db5db08d173c97f00752b54a43cf081f |
+
+Оставлены ранее указанные CC0 `engine_idle.wav`, `start.wav`; `road.wav` обработан из прежней записи салона (жанр — движение, не музыка): удалён нижний моторный гул, чтобы не дублировать двигатель. Синтетическая периодическая 56-Гц модуляция гравия удалена полностью. Фон ветра и мастерской — оригинальная апериодическая шумовая фактура, переходы и интерфейс — оригинальные затухающие механические шумовые импульсы без электронных пищалок. Данные с конечным запасом громкости и зацикленными стыками хранятся без дополнительной компрессии Godot, всего менее 1,8 МБ PCM.
+
+Воспроизведение генерации на Python/NumPy/SciPy/FFmpeg: сохраните HQ preview в `build/audio-source/<id>.mp3`, сверив SHA-256 выше. Затем:
+
+```sh
+mkdir -p build/audio-source
+# <id> = 490849 669618 685231 71736
+for id in 490849 669618 685231 71736; do
+  ffmpeg -i "build/audio-source/$id.mp3" -ar 24000 -ac 1 "build/audio-source/$id.wav"
+done
+git show dad6a104b86d6e1a53c83fc52d8b85ec9bd1409e:project/audio/road.wav > build/audio-source/road-baseline.wav
+python3 qa/refine_audio.py build/audio-source
+godot --headless --path project --import
+godot --headless --path project --script ../qa/audio_test.gd
+godot --headless --path project --script ../qa/audio_capture.gd -- "$PWD/build/actual-mix.wav"
+```
+
+`road-baseline.wav` SHA-256: `3e2afa4c01736ea2d7741a0bc4bf59caddf3b97699cc7455fb55e16225358844`.
+`audio_capture.gd` записывает настоящий master bus Godot: гараж, запуск,
+холостой ход, разгон с переключениями, сброс газа, торможение и пауза.
+В QA используются настоящие действия HUD; запись headless/Dummy не является
+проверкой акустики динамиков конкретного устройства.
+
+
 ## PBR 0.7.5
 
 В мобильные атласы `surface_color.jpg` и `surface_pbr.png` упакованы карты
