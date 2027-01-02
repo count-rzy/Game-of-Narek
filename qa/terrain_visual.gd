@@ -36,8 +36,14 @@ func metrics(track: int) -> void:
 	check(game.road.skyline.mesh.get_surface_count()==1,"one skyline material surface")
 	check(max_template<350000,"cached sector budget")
 	if track!=Profile.JAPAN and OS.get_cmdline_user_args().has("--candidate"):
-		check(vertices.size()<10500 and indices.size()/3<19500,"bounded skyline geometry")
-		check(layers.size()==3 and ymax>150.0,"three real massifs and substantial elevation")
+		check(vertices.size()==137*91 and indices.size()/3==2*136*90,"bounded contiguous DEM geometry")
+		check(layers.size()==1 and ymax>150.0,"single substantial real landscape; no duplicated ridge layers")
+		check(data[Mesh.ARRAY_TANGENT].size()==4*vertices.size(),"baked normal tangents")
+		var material = game.road.skyline.material_override
+		check(material is StandardMaterial3D and material.normal_enabled and material.normal_texture!=null and material.roughness_texture!=null,"physical material with real elevation residual normals")
+		for i in range(0,vertices.size(),53):
+			var p: Vector3=vertices[i]
+			if absf(p.x)<80.0 and -p.z<560.0: check(p.y<0.0,"clear road corridor")
 	print("TERRAIN_BUDGET route=",track," skyline_vertices=",vertices.size()," skyline_triangles=",indices.size()/3," groups=",layers.size()," height=",ymax," max_sector_vertices=",max_template)
 
 func pose(distance: float, wet: bool) -> void:
@@ -107,3 +113,4 @@ func run() -> void:
 	await process_frame
 	await create_timer(0.3).timeout
 	quit(1 if failed else 0)
+

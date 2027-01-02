@@ -9,6 +9,7 @@ const Winter = preload("winter.gd")
 const Japan = preload("japan.gd")
 const Scenic = preload("scenic.gd")
 const Surface = preload("road_surface.gd")
+const DemLandscape = preload("dem_landscape.gd")
 const POOL_SIZE := 10
 const VARIANTS := 7
 const LINE := Color("efe8cd")
@@ -174,7 +175,7 @@ func _sky() -> void:
 		env.ambient_light_energy = 0.57
 		env.fog_light_color = Color("a6b4bd")
 		env.fog_light_energy = 0.46
-		env.fog_density = 0.00185
+		env.fog_density = 0.00145
 		env.tonemap_exposure = 0.91
 		sun.light_color = Color("ffe2b9")
 		sun.light_energy = 1.65
@@ -247,120 +248,15 @@ func _sky() -> void:
 
 
 func _ridges() -> void:
-	var m := Batch.new()
-	if route==Profile.WINTER:
-		Winter.new().ridges(m)
-		var ice := ShaderMaterial.new()
-		ice.shader = preload("winter_ridge.gdshader")
-		ice.set_shader_parameter("cliff",preload("../art/terrain/rock_face_diff_1k.jpg"))
-		ice.set_shader_parameter("soil",preload("../art/terrain/forest_floor_diff_1k.jpg"))
-		ice.set_shader_parameter("noise_map",clouds_texture)
-		skyline = m.bake(self,"Summits",ice,false)
-		return
 	if route==Profile.JAPAN:
+		var m := Batch.new()
 		_volcano(m)
 		var dusk := ShaderMaterial.new()
 		dusk.shader = preload("fuji.gdshader")
 		dusk.set_shader_parameter("noise_map",clouds_texture)
 		skyline = m.bake(self,"Fuji",dusk,false)
 		return
-	_mountain_ranges(m,false)
-	var highland := ShaderMaterial.new()
-	highland.shader=preload("highland.gdshader")
-	highland.set_shader_parameter("rock",preload("../art/terrain/rock_face_diff_1k.jpg"))
-	highland.set_shader_parameter("soil",preload("../art/terrain/forest_floor_diff_1k.jpg"))
-	highland.set_shader_parameter("noise_map",clouds_texture)
-	skyline=m.bake(self,"Highlands",highland,false)
-
-
-# Three independent massifs plus the foreground spurs, sharing one draw call.
-# The angular silhouettes are sculpted with asymmetric summits and continuous
-# eroded ridges, not repeated cones. Local normals follow the real surface.
-func _mountain_ranges(m: RefCounted, snowy: bool) -> void:
-	var erosion := FastNoiseLite.new()
-	erosion.seed=60317 if snowy else 63014
-	erosion.frequency=0.021
-	erosion.fractal_octaves=5
-	erosion.fractal_gain=0.49
-	var fine := FastNoiseLite.new()
-	fine.seed=9921 if snowy else 51390
-	fine.frequency=0.071
-	fine.fractal_octaves=3
-	# [azimuth, apparent summit height, angular half-width] per layer.
-	# Silhouette intentionally offsets peaks rather than evenly spacing them.
-	var alpine_peaks := [
-		[Vector3(-0.93,0.27,0.32),Vector3(-0.55,0.35,0.33),Vector3(-0.30,0.42,0.22),Vector3(0.12,0.31,0.32),Vector3(0.42,0.38,0.24),Vector3(0.81,0.29,0.31)],
-		[Vector3(-0.96,0.28,0.37),Vector3(-0.60,0.34,0.34),Vector3(-0.23,0.27,0.30),Vector3(0.30,0.32,0.30),Vector3(0.62,0.37,0.27),Vector3(0.94,0.25,0.29)],
-		[Vector3(-1.08,0.31,0.47),Vector3(-0.70,0.30,0.38),Vector3(0.50,0.25,0.31),Vector3(0.85,0.32,0.39),Vector3(1.18,0.26,0.43)]
-	]
-	var winter_peaks := [
-		[Vector3(-0.84,0.34,0.29),Vector3(-0.38,0.46,0.25),Vector3(-0.10,0.29,0.27),Vector3(0.27,0.38,0.28),Vector3(0.48,0.44,0.22),Vector3(0.95,0.31,0.35)],
-		[Vector3(-0.87,0.32,0.37),Vector3(-0.49,0.38,0.31),Vector3(-0.22,0.26,0.23),Vector3(0.34,0.32,0.29),Vector3(0.67,0.38,0.27),Vector3(1.05,0.30,0.34)],
-		[Vector3(-0.96,0.33,0.34),Vector3(-0.61,0.32,0.32),Vector3(0.56,0.30,0.32),Vector3(0.98,0.34,0.36)]
-	]
-	var peaks: Array = winter_peaks if snowy else alpine_peaks
-	for layer in 3:
-		var radius: float = [650.0,408.0,222.0][layer]
-		var columns: int = [188,180,160][layer]
-		var rows: int = [15,17,15][layer]
-		var grid: Array[PackedVector3Array] = []
-		for j in range(columns+1):
-			var a := lerpf(-1.55,1.55,float(j)/columns)
-			var along := a*radius
-			var ridge := 0.095+0.045*erosion.get_noise_2d(along,layer*91.0)
-			for peak: Vector3 in peaks[layer]:
-				var w := peak.z*(0.82 if a<peak.x else 1.16)
-				var f := absf(a-peak.x)/w
-				var profile := pow(clampf(1.0-f,0.0,1.0),0.72)+0.24*exp(-f*f*1.7)
-				ridge = maxf(ridge,0.075+peak.y*profile*0.78)
-			var crest_noise := erosion.get_noise_2d(along*1.7,120.0+layer*83.0)*0.058
-			crest_noise += fine.get_noise_2d(along,layer*172.0)*0.020
-			ridge = (ridge+crest_noise)*0.68
-			var row := PackedVector3Array()
-			for k in range(rows+1):
-				var t := float(k)/rows
-				var bend := 0.068*sin(a*6.2+layer*1.15)*(1.0-t)
-				var angle := a+bend
-				# Foreground floor gradually becomes a steep flank, then a
-				# shoulder that falls away on the unseen back of the ridge.
-				var r := radius*(0.50+0.56*t)
-				var x := sin(angle)*r
-				var z := -cos(angle)*r
-				var slope_t := clampf(t/0.83,0.0,1.0)
-				var envelope := pow(slope_t,1.24)*(1.0-0.16*smoothstep(0.83,1.0,t))
-				var drift := erosion.get_noise_2d(x*0.67,z*0.41+layer*87.0)
-				var fold := 1.0-absf(erosion.get_noise_2d(x*1.46+z*0.34,z*0.71+layer*50.0))
-				var vein := fine.get_noise_2d(x+0.54*z,z*0.71)
-				var relief := drift*0.060+(fold-0.64)*0.073+vein*0.028
-				var y := -9.0+radius*(ridge*envelope+relief*sin(PI*slope_t)*0.55)
-				# Two nearer ranges frame the road without intersecting its
-				# drivable strip as it traverses different streamed sectors.
-				if layer>0:
-					var gap := smoothstep(49.0,118.0,absf(x))
-					y=lerpf(-12.0,y,gap)
-				row.append(Vector3(x,y,z))
-			grid.append(row)
-		_heightfield(m,grid,false,Color(float(layer)*0.5,0.0,0.0,1.0))
-
-
-func _heightfield(m: RefCounted, rows: Array[PackedVector3Array], flip: bool, tint := Color.WHITE) -> void:
-	var stride := rows[0].size()
-	var start: int=m.verts.size()
-	for i in rows.size():
-		for j in stride:
-			var a := rows[mini(i+1,rows.size()-1)][j]-rows[maxi(i-1,0)][j]
-			var b := rows[i][mini(j+1,stride-1)]-rows[i][maxi(j-1,0)]
-			var normal := a.cross(b).normalized()
-			if normal.y<0: normal=-normal
-			m.verts.append(rows[i][j])
-			m.normals.append(normal)
-			m.colours.append(tint)
-			if i>0 and j>0:
-				var k := start+i*stride+j
-				if flip:
-					m.indices.append_array([k-stride-1,k-1,k,k-stride-1,k,k-stride])
-				else:
-					m.indices.append_array([k-stride-1,k,k-1,k-stride-1,k-stride,k])
+	skyline = DemLandscape.build(self,route==Profile.WINTER)
 
 
 func _volcano(m: RefCounted) -> void:
@@ -807,8 +703,8 @@ func _verge_height(x: float, d: float, variant: int, side: int) -> float:
 	# Continuous layered road cuts, faded to identical sector joins.
 	if route==Profile.ALPINE and ((variant in [0,6] and side<0) or (variant==2 and side<0) or (variant==5 and side>0)):
 		var offset := 0.65*sin(d*0.27+variant)+0.40*sin(d*0.91+side)
-		var ledge := smoothstep(10.2+offset,13.7+offset,x)*2.4 + smoothstep(14.6+offset,17.1+offset,x)*1.2
-		var strata := 0.37*sin(d*0.65+x*0.83)+0.23*sin(d*1.39-x*1.71)
+		var ledge := smoothstep(10.2+offset,12.7+offset,x)*2.3 + smoothstep(14.4+offset,16.8+offset,x)*1.25
+		var strata := 0.52*sin(d*0.65+x*0.83)+0.30*sin(d*1.39-x*1.71)+0.31*sin(d*0.29-x*2.6)
 		var root := smoothstep(9.7,12.2,x)*(1.0-smoothstep(23.0,34.0,x))
 		relief += (ledge+strata*root)*(1.0-smoothstep(22.0,40.0,x))
 	if route==Profile.ALPINE:
@@ -876,3 +772,4 @@ func _foliage(m: RefCounted, p: Vector3, h: float, axis: Vector3, first: bool, t
 	var u := 0.002 if first else 0.502
 	m.face(p-axis,p+axis,p+axis+Vector3.UP*h,p-axis+Vector3.UP*h,tint)
 	m.uvs.append_array([Vector2(u,1),Vector2(u+0.496,1),Vector2(u+0.496,0),Vector2(u,0)])
+

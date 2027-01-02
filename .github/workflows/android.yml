@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081, preview/0.9.0, preview/0.9.0-wheels, feature/garage-realism, feature/garage-hud, feature/garage-props-realism, feature/audio-realism, feature/narek-workshop-audio, feature/narek-hud-motorworks, release/v0.9.0.1, preview/terrain-realism-v2]
+    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081, preview/0.9.0, preview/0.9.0-wheels, feature/garage-realism, feature/garage-hud, feature/garage-props-realism, feature/audio-realism, feature/narek-workshop-audio, feature/narek-hud-motorworks, release/v0.9.0.1, preview/terrain-dem]
   workflow_dispatch:
 
 permissions:
@@ -205,12 +205,12 @@ jobs:
           echo "PREVIOUS_APK=$previous" >> "$GITHUB_ENV"
           echo "PREVIOUS_GARAGE=1" >> "$GITHUB_ENV"
       - name: Verify published v0.9.0 APK and matching signing certificate
-        if: github.repository == 'count-rzy/Game-of-Narek' && (github.ref_name == 'feature/audio-realism' || github.ref_name == 'feature/narek-workshop-audio' || github.ref_name == 'feature/narek-hud-motorworks' || github.ref_name == 'release/v0.9.0.1' || github.ref_name == 'preview/terrain-realism-v2' || github.ref_name == 'main')
+        if: github.repository == 'count-rzy/Game-of-Narek' && (github.ref_name == 'feature/audio-realism' || github.ref_name == 'feature/narek-workshop-audio' || github.ref_name == 'feature/narek-hud-motorworks' || github.ref_name == 'release/v0.9.0.1' || github.ref_name == 'preview/terrain-dem' || github.ref_name == 'main')
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/legacy"
           previous="$RUNNER_TEMP/legacy/Game-of-Narek.apk"
-          if [[ "$GITHUB_REF_NAME" == preview/terrain-realism-v2 ]]; then
+          if [[ "$GITHUB_REF_NAME" == preview/terrain-dem ]]; then
             curl -fsSL --retry 3 https://github.com/count-rzy/Game-of-Narek/releases/download/v0.9.0.1/Game-of-Narek.apk -o "$previous"
             echo "c76756ddb974350834749494b9e4b41b17f8b4d482623abd4efa2d82b1f9b4ab  $previous" | sha256sum -c -
             echo "PREVIOUS_MOTORWORKS=1" >> "$GITHUB_ENV"
@@ -371,7 +371,7 @@ jobs:
           if-no-files-found: error
 
   terrain-capture:
-    if: github.ref_name == 'preview/terrain-realism-v2'
+    if: github.ref_name == 'preview/terrain-dem'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -458,3 +458,4 @@ jobs:
             build/terrain-visual/
             baseline/build/terrain-visual/
           if-no-files-found: error
+
