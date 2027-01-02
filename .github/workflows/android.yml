@@ -221,12 +221,8 @@ jobs:
           test -s "$icd"
           export VK_DRIVER_FILES="$icd"
           godot --headless --path project --import 2>&1 | tee build/weather/import.log
-          # X11 session helpers can inherit stdout and keep a tee pipeline
-          # open after Godot exits. Use a regular file for capture diagnostics.
           trap 'cat build/weather/capture.log' EXIT
-          timeout -k 15 300 xvfb-run -a -s '-screen 0 1920x1080x24' godot --audio-driver Dummy --display-driver x11 --fixed-fps 30 --quit-after 220 \
-            --rendering-driver vulkan --rendering-method mobile --resolution 1600x900 \
-            --path project --script ../qa/weather_capture.gd >build/weather/capture.log 2>&1
+          timeout -k 15 300 python3 qa/capture_weather.py
           if grep -qE 'SCRIPT ERROR|SHADER ERROR|^ERROR:' build/weather/{import,capture}.log; then exit 1; fi
           grep -F NAREK_QA_WEATHER_OK build/weather/capture.log
           for shot in dry rain winter fog japan; do

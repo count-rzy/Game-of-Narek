@@ -53,11 +53,25 @@ func step(frame: int, winter: bool) -> void:
 	game._physics_process(DT)
 	game.hud._animate_instruments(DT)
 
+func check_image(image: Image, label: String) -> void:
+	# A failed vegetation pipeline can replace entire treelines with
+	# solid black under software Vulkan without a shader compile error.
+	var black := 0
+	var samples := 0
+	for y in range(0,image.get_height(),12):
+		for x in range(0,image.get_width(),12):
+			var pixel := image.get_pixel(x,y)
+			if pixel.r==0.0 and pixel.g==0.0 and pixel.b==0.0: black+=1
+			samples+=1
+	check(black*100<samples,"black pixels in "+label)
+
+
 func still(label: String) -> void:
 	if rendering:
 		for i in 3: await RenderingServer.frame_post_draw
 		if not android:
 			var image := get_viewport().get_texture().get_image()
+			check_image(image,label)
 			check(image.save_png(directory+label+".png")==OK,"PNG "+label)
 	print("NAREK_QA_WEATHER_",label.to_upper()," d=",game.motion.distance,
 		" rain=",game.motion.weather.rain," snow=",game.motion.weather.snow,
@@ -85,6 +99,7 @@ func clip(winter: bool) -> void:
 			await RenderingServer.frame_post_draw
 			if not android:
 				var image := get_viewport().get_texture().get_image()
+				if ticks%10==0: check_image(image,label+" clip")
 				check(image.save_jpg(directory+"frames/%s-%03d.jpg"%[label,int(ticks/2)],0.96)==OK,"video frame")
 	check(not game.crash_active and game.ledger.hits==0 and not game.motion.at_edge,"uninterrupted drive "+label)
 	if winter:
