@@ -70,7 +70,7 @@ func populate(deco: RefCounted, terrain: RefCounted, trees: RefCounted, distant:
 			var clearing := variant==0 or (variant==4 and side>0)
 			for k in 3:
 				var x := rng.randf_range(25.0,51.0)
-				var h := rng.randf_range(9.5,20.0)
+				var h := rng.randf_range(7.5,19.0)
 				if clearing:
 					h *= 0.73
 				_fir(trees,distant,Vector3(x*side,-0.22,-d+rng.randf_range(-2,2)),h)
@@ -153,7 +153,7 @@ func _contact(m: RefCounted, start: int, p: Vector3, radius: float) -> void:
 
 func _fir(near_trees: RefCounted, far_trees: RefCounted, p: Vector3, h: float) -> void:
 	var axis := Vector3.RIGHT.rotated(Vector3.UP,rng.randf_range(-0.39,0.39))*h*rng.randf_range(0.28,0.39)
-	var tint := Color("77959e").lerp(Color("e8f6ff"),rng.randf())
+	var tint := Color("70878a").lerp(Color("b7cbd2"),rng.randf())
 	var u := 0.002 if rng.randf()<0.5 else 0.502
 	if absf(p.x)<23.0 and h>3.8:
 		Conifer.grow(near_trees,p,h,true,hash(p))
@@ -166,30 +166,14 @@ func _fir(near_trees: RefCounted, far_trees: RefCounted, p: Vector3, h: float) -
 
 
 func _crag(m: RefCounted, p: Vector3, radius: float, h: float) -> void:
-	if radius<1.3:
-		RockScan.append(m,p,radius,h,hash(p),ROCK)
-		return
-	# Broken angular stone slabs, snow accumulation from the terrain shader.
-	var rand := RandomNumberGenerator.new()
-	rand.seed=hash(p)
-	var bands: Array[PackedVector3Array]=[]
-	var phase := rand.randf()*TAU
-	var tiers := [0.78,1.0,0.77,0.42]
-	for j in 4:
-		var ring := PackedVector3Array()
-		var level: float=[0.0,0.21,0.68,1.0][j]
-		for k in 7:
-			var a := phase+TAU*k/7.0
-			var r: float=radius*tiers[j]*(0.76+0.31*rand.randf())
-			ring.append(p+Vector3(cos(a)*r+0.22*j*radius,h*level+rand.randf_range(-0.07,0.07)*h,sin(a)*r*0.76))
-		bands.append(ring)
-	for j in 3:
-		for k in 7:
-			var next := (k+1)%7
-			m.face(bands[j][k],bands[j+1][k],bands[j+1][next],bands[j][next],ROCK)
-	var tip := p+Vector3(radius*0.49,h*1.02,0)
-	for k in 7:
-		m.face(bands[3][k],tip,bands[3][(k+1)%7],bands[3][(k+1)%7],ROCK)
+	# Existing licensed photogrammetry rock meshes scale into asymmetric
+	# escarpments; even large cliffs receive actual irregular geometry.
+	var seed_value := hash(p)
+	var height := h
+	RockScan.append(m,p-Vector3.UP*0.10*radius,radius,height,seed_value,ROCK)
+	if radius>2.5:
+		var foot := p+Vector3(radius*0.44,-0.12,-radius*0.37)
+		RockScan.append(m,foot,radius*0.57,height*0.39,seed_value+931,ROCK.darkened(0.09))
 
 
 func _chalet(m: RefCounted, p: Vector3, side: int, style: int) -> void:
