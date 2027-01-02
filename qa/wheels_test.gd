@@ -45,6 +45,10 @@ func geometry(car: Coupe) -> void:
 				check(data[Mesh.ARRAY_TEX_UV].size()==vertices.size() and data[Mesh.ARRAY_TANGENT].size()==vertices.size()*4,"tangent frame "+name)
 				check(mat.normal_enabled and mat.normal_texture!=null and not normals.has(mat.normal_texture),"unique tread normal "+name)
 				normals.append(mat.normal_texture)
+				var mould := mat.albedo_texture.get_image()
+				check(mould.get_format()==Image.FORMAT_L8,"linear single-channel rubber "+name)
+				var rubber := mat.albedo_color.srgb_to_linear()*mould.get_pixel(4,100)
+				check(rubber.r>=0.007 and rubber.b<0.017 and rubber.r<rubber.b and mat.metallic_specular<=0.35,"dark neutral rubber "+name)
 			else:
 				check(box.size.x>0.18 and box.end.x<=0.138 and box.size.y>0.5 and box.size.y<0.56,"barrel and bead "+name)
 				check(mat.vertex_color_use_as_albedo and mat.metallic>0.5 and mat.roughness<0.6,"metal finish "+name)

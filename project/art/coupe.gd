@@ -82,6 +82,11 @@ func _ready() -> void:
 		rims[entry[0]] = (options.find_child("Rim_"+entry[0],true,false) as MeshInstance3D).mesh
 	for entry: Array in Catalog.PARTS["tires"]:
 		tyres[entry[0]] = (options.find_child("Tyre_"+entry[0],true,false) as MeshInstance3D).mesh
+		# The 44/255 mould is single-channel L8, sampled linearly on Mobile.
+		# Its centre should reflect about 1% like v5 rubber under the bay lights.
+		var rubber := tyres[entry[0]].surface_get_material(0) as StandardMaterial3D
+		rubber.albedo_color = Color(0.060,0.066,0.077).linear_to_srgb()
+		rubber.metallic_specular = 0.30
 	var rotor := (options.find_child("Brake_Rotor",true,false) as MeshInstance3D).mesh
 	options.free()
 	# The exact four GLB pivot nodes become steering uprights. Spin is a separate
