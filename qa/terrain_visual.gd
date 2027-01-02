@@ -40,7 +40,7 @@ func metrics(track: int) -> void:
 		check(layers.size()==1 and ymax>150.0,"single substantial real landscape; no duplicated ridge layers")
 		check(data[Mesh.ARRAY_TANGENT].size()==4*vertices.size(),"baked normal tangents")
 		var material = game.road.skyline.material_override
-		check(material is StandardMaterial3D and material.normal_enabled and material.normal_texture!=null and material.roughness_texture!=null,"physical material with real elevation residual normals")
+		check(material is ShaderMaterial and material.get_shader_parameter("terrain_normal")!=null and material.get_shader_parameter("terrain_roughness")!=null and material.get_shader_parameter("rock_detail")!=null,"physical material with real residual normals and triplanar rock")
 		for i in range(0,vertices.size(),53):
 			var p: Vector3=vertices[i]
 			if absf(p.x)<80.0 and -p.z<560.0: check(p.y<0.0,"clear road corridor")

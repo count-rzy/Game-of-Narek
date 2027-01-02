@@ -32,8 +32,8 @@ def sample(a,lat,lon,bearing,base,scale,nx,ny):
     elev=(raw-base)*scale
     # Reserve the actual streamed spline, bridge and terrain shoulder.
     # Farther than 600m the DEM closes the valley naturally.
-    corridor=smooth(82,150,np.abs(x))
-    mask=1-(1-corridor)*(1-smooth(560,930,d))
+    corridor=smooth(116,310,np.abs(x))
+    mask=1-(1-corridor)*(1-smooth(600,1020,d))
     y=-17+(elev+17)*mask
     return x,d,y,raw
 
