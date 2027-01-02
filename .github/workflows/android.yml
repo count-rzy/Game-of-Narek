@@ -221,10 +221,11 @@ jobs:
           test -s "$icd"
           export VK_DRIVER_FILES="$icd"
           godot --headless --path project --import 2>&1 | tee build/weather/import.log
-          xvfb-run -a -s '-screen 0 1920x1080x24' godot --audio-driver Dummy --display-driver x11 \
+          timeout 720 xvfb-run -a -s '-screen 0 1920x1080x24' godot --audio-driver Dummy --display-driver x11 --fixed-fps 30 \
             --rendering-driver vulkan --rendering-method mobile --resolution 1600x900 \
             --path project --script ../qa/weather_capture.gd 2>&1 | tee build/weather/capture.log
           if grep -qE 'SCRIPT ERROR|SHADER ERROR|^ERROR:' build/weather/{import,capture}.log; then exit 1; fi
+          grep -F NAREK_QA_WEATHER_OK build/weather/capture.log
           test "$(find build/weather -maxdepth 1 -name '*.png' -size +0c | wc -l)" -ge 3
       - name: Encode frame sequences at 30 fps
         run: |

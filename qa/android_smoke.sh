@@ -67,8 +67,15 @@ function wait_game_focus() {
   echo "Game did not receive input focus: $focus" >&2
   return 1
 }
+# On a freshly booted emulator Android can recreate the activity while
+# applying package and display updates. Let them settle before opening the
+# game. A renderer failure on any launch still fails the smoke test.
+function install_and_settle() {
+  adb install --no-incremental --no-streaming "$@"
+  sleep 6
+}
 if [[ -n "${PREVIOUS_APK:-}" ]]; then
-  adb install "$PREVIOUS_APK"
+  install_and_settle "$PREVIOUS_APK"
   activity=$(adb shell cmd package resolve-activity --brief "$pkg" | tail -1 | tr -d '\r')
   adb shell am start -W -n "$activity"
   wait_for_log NAREK_RENDERED 150
@@ -88,10 +95,11 @@ if [[ -n "${PREVIOUS_APK:-}" ]]; then
   echo "Legacy profile: $legacy" | tee build/upgrade.log
   sleep 2
   adb exec-out screencap -p > build/android-legacy-summary.png
+  adb logcat -d -s godot:V > build/legacy-game.log
   adb shell am force-stop "$pkg"
   adb logcat -c
 fi
-adb install -r build/Game-of-Narek.apk
+install_and_settle -r build/Game-of-Narek.apk
 activity=$(adb shell cmd package resolve-activity --brief "$pkg" | tail -1 | tr -d '\r')
 adb shell am start -W -n "$activity"
 wait_for_log NAREK_RENDERED 150
@@ -195,7 +203,7 @@ grep -F NAREK_BRAKING build/game.log
 # unlike a long uncontrolled drive it does not depend on emulator FPS or pacing.
 adb shell am force-stop "$pkg"
 qa_pkg=com.countrzy.gameofnarek.qa
-adb install build/Game-of-Narek-qa.apk
+install_and_settle build/Game-of-Narek-qa.apk
 qa_activity=$(adb shell cmd package resolve-activity --brief "$qa_pkg" | tail -1 | tr -d '\r')
 adb shell am start -W -n "$qa_activity"
 wait_for_log NAREK_QA_CRASH_IMPACT 150
