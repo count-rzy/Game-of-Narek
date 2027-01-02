@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081, preview/0.9.0, preview/0.9.0-wheels, feature/garage-realism, feature/garage-hud, feature/garage-props-realism, feature/audio-realism, feature/narek-workshop-audio, feature/narek-hud-motorworks]
+    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081, preview/0.9.0, preview/0.9.0-wheels, feature/garage-realism, feature/garage-hud, feature/garage-props-realism, feature/audio-realism, feature/narek-workshop-audio, feature/narek-hud-motorworks, release/v0.9.0.1]
   workflow_dispatch:
 
 permissions:
@@ -114,7 +114,7 @@ jobs:
           "$sdk_tools" verify --verbose --print-certs Game-of-Narek.apk | tee signer.log
           aapt2="$(dirname "$sdk_tools")/aapt2"
           "$aapt2" dump badging Game-of-Narek.apk > manifest.log
-          grep -F "package: name='com.countrzy.gameofnarek' versionCode='14' versionName='0.9.0'" manifest.log
+          grep -F "package: name='com.countrzy.gameofnarek' versionCode='15' versionName='0.9.0.1'" manifest.log
           unzip -Z1 Game-of-Narek.apk > contents.txt
           grep -q '^lib/arm64-v8a/libgodot_android.so' contents.txt
           grep -q '^lib/x86_64/libgodot_android.so' contents.txt
@@ -203,7 +203,7 @@ jobs:
           echo "PREVIOUS_APK=$previous" >> "$GITHUB_ENV"
           echo "PREVIOUS_GARAGE=1" >> "$GITHUB_ENV"
       - name: Verify published v0.9.0 APK and matching signing certificate
-        if: github.repository == 'count-rzy/Game-of-Narek' && (github.ref_name == 'feature/audio-realism' || github.ref_name == 'feature/narek-workshop-audio' || github.ref_name == 'feature/narek-hud-motorworks')
+        if: github.repository == 'count-rzy/Game-of-Narek' && (github.ref_name == 'feature/audio-realism' || github.ref_name == 'feature/narek-workshop-audio' || github.ref_name == 'feature/narek-hud-motorworks' || github.ref_name == 'release/v0.9.0.1' || github.ref_name == 'main')
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/legacy"
@@ -326,7 +326,7 @@ jobs:
           path: build/wheel-frames/
 
   motorworks-hud-capture:
-    if: github.ref_name == 'feature/narek-hud-motorworks'
+    if: github.ref_name == 'feature/narek-hud-motorworks' || github.ref_name == 'release/v0.9.0.1'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
