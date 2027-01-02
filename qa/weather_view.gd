@@ -122,13 +122,20 @@ func run() -> void:
 	await clip(true)
 	if not android:
 		start(Profile.ALPINE,1310.0)
+		for i in 12: step(i,false)
 		check(game.motion.weather.fog>0.8,"mist bank")
 		await still("fog")
 		start(Profile.JAPAN,590.0)
+		for i in 12: step(i,false)
 		await still("japan")
 	game.sound.shutdown()
 	game.queue_free()
 	await get_tree().process_frame
-	await get_tree().create_timer(0.35).timeout
+	# A fixed frame rate can advance simulation timers faster than the
+	# audio mixer releases its playback handles. Allow real time to drain.
+	var until := Time.get_ticks_msec()+400
+	while Time.get_ticks_msec()<until:
+		if not android: OS.delay_msec(20)
+		await get_tree().process_frame
 	if not failed: print("NAREK_QA_WEATHER_OK")
 	if not android: get_tree().quit(1 if failed else 0)
