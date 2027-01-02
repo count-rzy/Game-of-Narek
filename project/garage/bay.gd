@@ -202,6 +202,7 @@ func _mount_props() -> void:
 		var title := material.resource_name.to_lower().replace("_"," ")
 		if "tyre casing" in title:
 			var tyre := StandardMaterial3D.new()
+			tyre.albedo_color = Color("505253")
 			tyre.albedo_texture = preload("../art/vehicles/KX81-Wheels_factory_rubber.png")
 			tyre.normal_enabled = true
 			tyre.normal_texture = preload("../art/vehicles/KX81-Wheels_factory_normal.png")
@@ -214,7 +215,11 @@ func _mount_props() -> void:
 			var wear := 0.43 if "machined" in title else 0.59
 			if "rubber" in title: wear = 0.24
 			if "paper" in title or "tape" in title: wear = 0.24
-			var mapped := _texture_material(0 if nonmetal else 4,material.roughness,material.metallic,wear,Vector2(2.2,2.2))
+			# Smooth stamped / forged parts must not inherit the floor's
+			# embossed diamond-plate pattern. Use the finer photographic
+			# surface variation for patina, with restrained micro-normal.
+			var mapped := _texture_material(0 if nonmetal else 3,material.roughness,material.metallic,wear,Vector2(2.2,2.2))
+			mapped.set_shader_parameter("normal_strength",0.13 if nonmetal else 0.19)
 			mapped.set_shader_parameter("material_tint",material.albedo_color)
 			part.material_override = mapped
 	# Workshop task lighting, original safety equipment and subtle wall stencil.

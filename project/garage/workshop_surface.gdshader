@@ -8,6 +8,7 @@ uniform vec2 material_scale = vec2(0.62, 0.62);
 uniform float material_rough = 0.7;
 uniform float material_metal = 0.0;
 uniform float weathering = 0.5;
+uniform float normal_strength = 0.52;
 varying vec3 local_pos;
 varying vec3 local_normal;
 
@@ -37,5 +38,5 @@ void fragment() {
 	METALLIC = material_metal;
 	SPECULAR = 0.37;
 	AO = mix(1.0,pbr.a,weathering*0.65);
-	NORMAL = surface_normal(NORMAL,VERTEX,uv,pbr.rg*2.0-1.0,weathering*0.52);
+	NORMAL = surface_normal(NORMAL,VERTEX,uv,pbr.rg*2.0-1.0,weathering*normal_strength);
 }
