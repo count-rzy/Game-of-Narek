@@ -1,26 +1,55 @@
 shader_type spatial;
-uniform sampler2D concrete : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+#include "../world/pbr.gdshaderinc"
 varying vec3 local;
-void vertex() {
-	local=VERTEX;
+
+float hash(vec2 p) {
+	vec3 q = fract(vec3(p.xyx)*vec3(0.1031,0.11369,0.13787));
+	q += dot(q,q.yzx + 19.19);
+	return fract((q.x+q.y)*q.z);
 }
-void fragment(){
-	vec2 p=local.xz;
-	vec3 base=texture(concrete,p*0.22).rgb;
-	float tile=step(0.006,min(fract(p.x*0.62),fract(p.y*0.62)));
-	float grime=clamp(base.r*2.5,0.0,1.0);
-	float r=length(p);
-	float bay=1.0-smoothstep(2.86,2.91,r);
-	vec3 c=mix(vec3(0.075,0.094,0.115),vec3(0.145,0.169,0.18),bay);
-	c*=0.48+grime*0.67;
-	c*=0.45+0.55*tile;
-	c*=0.57+0.43*smoothstep(1.09,2.85,r);
-	float edge=abs(r-2.81);
-	float ring=(1.0-smoothstep(0.022,0.027,edge))*step(0.11,fract(atan(p.y,p.x)*1.91+0.25));
-	c=mix(c,vec3(0.87,0.44,0.065)*(.58+grime*.31),ring);
-	ALBEDO=c;
-	float pool=exp(-abs(abs(p.x)-2.85)*4.8)*smoothstep(-3.1,1.8,p.y);
-	EMISSION=mix(vec3(0.21,0.119,0.03),vec3(0.066,0.14,0.21),step(0.0,p.x))*pool*(0.6+grime);
-	ROUGHNESS=0.38+grime*0.32;
-	METALLIC=0.16;
+float noise(vec2 p) {
+	vec2 i=floor(p),f=fract(p);
+	f=f*f*(3.0-2.0*f);
+	return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.0),f.x),f.y);
+}
+float blot(vec2 p, vec2 center, vec2 scale, float rough) {
+	vec2 v=(p-center)/scale;
+	float n=noise(p*7.2)*0.7+noise(p*23.0)*0.3;
+	return 1.0-smoothstep(0.30,1.04,length(v)+(n-0.5)*rough);
+}
+
+void vertex() { local=VERTEX; }
+void fragment() {
+	vec2 p = local.xz;
+	vec2 uv = p*0.62;
+	float grain = sample_surface_color(uv,3);
+	vec4 mat = sample_surface(uv,3);
+	float broad = noise(p*0.59);
+	float smudge = noise(p*2.1);
+	vec3 concrete = vec3(0.112,0.119,0.121);
+	concrete *= (0.64+grain*0.72)*(0.76+broad*0.44);
+	// Saw-cut slab joints; no glossy coloured tile grid.
+	vec2 seam = abs(fract((p+vec2(0.4,0.18))/vec2(2.8,2.4)+0.5)-0.5);
+	float joint = 1.0-smoothstep(0.002,0.008,min(seam.x,seam.y));
+	concrete *= 1.0-0.48*joint;
+	// Wheel paths, old fluid stains and cleaning variation are deliberately subtle.
+	float track = exp(-pow((abs(p.x)-0.9)*8.0,2.0)) * (0.19+0.44*noise(vec2(p.y*0.75,p.x*6.1)));
+	float oil = max(blot(p,vec2(-0.22,-0.48),vec2(0.61,0.87),0.54),blot(p,vec2(2.24,-2.37),vec2(0.47,0.29),0.6));
+	oil=max(oil,blot(p,vec2(-3.65,-3.48),vec2(0.98,0.48),0.75));
+	oil *= 0.53+smudge*0.47;
+	concrete *= 1.0-0.30*track-0.38*oil;
+	// Dark contact band directly below the car, plus the real key-light shadow.
+	float contact = exp(-pow(abs(p.x)*1.15,4.0)-pow(abs(p.y)*0.43,4.0));
+	concrete *= 1.0-0.33*contact;
+	// Original, worn industrial paint markings rather than a neon circle.
+	float side = (1.0-smoothstep(0.023,0.046,abs(abs(p.x)-2.75))) * (1.0-smoothstep(3.80,3.88,abs(p.y)));
+	float end = (1.0-smoothstep(0.025,0.045,abs(abs(p.y)-3.84))) * (1.0-smoothstep(0.48,0.54,abs(abs(p.x)-2.27)));
+	float paint = max(side,end)*(0.55+0.45*smoothstep(0.26,0.64,noise(p*37.0)));
+	concrete = mix(concrete,vec3(0.49,0.33,0.072)*(0.7+0.3*grain),paint*0.84);
+	ALBEDO=concrete;
+	ROUGHNESS=clamp(mix(0.69,mat.b,0.45)-oil*0.12-paint*0.11,0.48,0.94);
+	METALLIC=0.02;
+	SPECULAR=0.30;
+	AO=mix(1.0,mat.a,0.6)*(1.0-contact*0.15);
+	NORMAL=surface_normal(NORMAL,VERTEX,uv,mat.rg*2.0-1.0,0.36);
 }

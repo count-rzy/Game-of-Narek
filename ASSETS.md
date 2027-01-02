@@ -123,3 +123,21 @@ to edit another pairing. Omit `-- --render` to skip the three Cycles stills.
 Godot extracts the embedded normal and rubber maps beside the GLB. The
 catalogue IDs, prices, collision model, four hardpoints and suspension
 insets come from the existing game.
+
+## Original workshop preview
+
+The rebuilt NAREK service bay is authored in `project/garage/bay.gd`
+and rendered by `studio.gd`. Static concrete, steelwork, shutters, tools,
+open tyres, floor drains, trolley jack, compressor and lift columns are
+original procedural geometry, batched by material. No third-party game
+assets or workshop designs were imported. The existing photographic
+Poly Haven concrete/metal atlas provides the fine normal, AO and roughness
+maps; bespoke procedural wear and stains are layered over its textures.
+The bay lighting uses a single shadow-casting key light and restrained
+fill lights. No additional real-time reflection or postprocessing pass.
+The existing wheel, vehicle, weather, economy and touch UI are unchanged.
+
+Capture at both mobile view sizes with
+`python3 qa/capture_garage.py` (software Vulkan, Xvfb, Godot 4.8).
+The preview workflow captures the exact 0.9.0 baseline with the same
+camera, profile and user actions.
