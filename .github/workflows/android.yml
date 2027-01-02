@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081, preview/0.9.0, preview/0.9.0-wheels, feature/garage-realism, feature/garage-hud, feature/garage-props-realism, feature/audio-realism, feature/narek-workshop-audio, feature/narek-hud-motorworks, release/v0.9.0.1, preview/terrain-realism]
+    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081, preview/0.9.0, preview/0.9.0-wheels, feature/garage-realism, feature/garage-hud, feature/garage-props-realism, feature/audio-realism, feature/narek-workshop-audio, feature/narek-hud-motorworks, release/v0.9.0.1, preview/terrain-realism-v2]
   workflow_dispatch:
 
 permissions:
@@ -205,14 +205,15 @@ jobs:
           echo "PREVIOUS_APK=$previous" >> "$GITHUB_ENV"
           echo "PREVIOUS_GARAGE=1" >> "$GITHUB_ENV"
       - name: Verify published v0.9.0 APK and matching signing certificate
-        if: github.repository == 'count-rzy/Game-of-Narek' && (github.ref_name == 'feature/audio-realism' || github.ref_name == 'feature/narek-workshop-audio' || github.ref_name == 'feature/narek-hud-motorworks' || github.ref_name == 'release/v0.9.0.1' || github.ref_name == 'preview/terrain-realism' || github.ref_name == 'main')
+        if: github.repository == 'count-rzy/Game-of-Narek' && (github.ref_name == 'feature/audio-realism' || github.ref_name == 'feature/narek-workshop-audio' || github.ref_name == 'feature/narek-hud-motorworks' || github.ref_name == 'release/v0.9.0.1' || github.ref_name == 'preview/terrain-realism-v2' || github.ref_name == 'main')
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/legacy"
           previous="$RUNNER_TEMP/legacy/Game-of-Narek.apk"
-          if [[ "$GITHUB_REF_NAME" == preview/terrain-realism ]]; then
+          if [[ "$GITHUB_REF_NAME" == preview/terrain-realism-v2 ]]; then
             curl -fsSL --retry 3 https://github.com/count-rzy/Game-of-Narek/releases/download/v0.9.0.1/Game-of-Narek.apk -o "$previous"
             echo "c76756ddb974350834749494b9e4b41b17f8b4d482623abd4efa2d82b1f9b4ab  $previous" | sha256sum -c -
+            echo "PREVIOUS_MOTORWORKS=1" >> "$GITHUB_ENV"
           else
             curl -fsSL --retry 3 https://github.com/count-rzy/Game-of-Narek/releases/download/v0.9.0/Game-of-Narek.apk -o "$previous"
             echo "cb8e3b82626ef2ca2d550d4f8606f020d1c75611cfe2989684de2811b15fb6f2  $previous" | sha256sum -c -
@@ -370,7 +371,7 @@ jobs:
           if-no-files-found: error
 
   terrain-capture:
-    if: github.ref_name == 'preview/terrain-realism'
+    if: github.ref_name == 'preview/terrain-realism-v2'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -416,7 +417,36 @@ jobs:
           mkdir -p build/terrain-visual
           godot --headless --path project --import > build/terrain-visual/import.log 2>&1
           if grep -qE 'SCRIPT ERROR:|SHADER ERROR:|^ERROR:' build/terrain-visual/import.log; then cat build/terrain-visual/import.log; exit 1; fi
-          timeout 600 xvfb-run -a -s '-screen 0 1600x900x24' godot --audio-driver Dummy --display-driver x11 --rendering-driver vulkan --rendering-method mobile --resolution 1280x720 --path project --script ../qa/terrain_visual.gd -- "${args[@]}" 2>&1 | tee build/terrain-visual/capture.log
+          python3 - <<'PY'
+          import os, subprocess, signal, time
+          from pathlib import Path
+          log = Path("build/terrain-visual/capture.log")
+          args = ["xvfb-run","-a","-s","-screen 0 1600x900x24","godot","--audio-driver","Dummy","--display-driver","x11","--rendering-driver","vulkan","--rendering-method","mobile","--resolution","1280x720","--path","project","--script","../qa/terrain_visual.gd","--"]
+          if os.environ["VARIANT"] == "candidate": args.append("--candidate")
+          with log.open("w") as stream:
+              proc = subprocess.Popen(args, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+              start = time.monotonic()
+              try:
+                  while proc.poll() is None:
+                      result = log.read_text(errors="replace")
+                      if "TERRAIN_VISUAL_OK" in result.splitlines() or "TERRAIN_VISUAL_FAILED" in result.splitlines():
+                          try: proc.wait(timeout=10)
+                          except subprocess.TimeoutExpired: pass
+                          break
+                      if time.monotonic()-start > 480:
+                          raise RuntimeError("Terrain capture did not finish")
+                      time.sleep(1)
+                  if proc.poll() not in (None,0):
+                      raise RuntimeError(f"Capture process failed: {proc.returncode}")
+              finally:
+                  if proc.poll() is None:
+                      os.killpg(proc.pid,signal.SIGTERM)
+                      try: proc.wait(timeout=8)
+                      except subprocess.TimeoutExpired:
+                          os.killpg(proc.pid,signal.SIGKILL)
+                          proc.wait()
+                  print(log.read_text(errors="replace"))
+          PY
           grep -Fx TERRAIN_VISUAL_OK build/terrain-visual/capture.log
           test "$(find build/terrain-visual -name '*.png' | wc -l)" -eq 10
           if grep -qE 'SCRIPT ERROR:|SHADER ERROR:|^ERROR:|TERRAIN_VISUAL_FAIL' build/terrain-visual/capture.log; then exit 1; fi
