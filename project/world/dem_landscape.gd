@@ -58,12 +58,14 @@ static func build(parent: Node3D, winter: bool) -> MeshInstance3D:
 	mat.albedo_texture=preload("../art/terrain/dolomite_winter_albedo.jpg") if winter else preload("../art/terrain/dolomite_alpine_albedo.jpg")
 	mat.normal_enabled=true
 	mat.normal_texture=preload("../art/terrain/dolomite_winter_normal.jpg") if winter else preload("../art/terrain/dolomite_alpine_normal.jpg")
-	mat.normal_scale=0.85
+	mat.normal_scale=0.65
 	mat.roughness=1.0
 	mat.roughness_texture=preload("../art/terrain/dolomite_winter_rough.jpg") if winter else preload("../art/terrain/dolomite_alpine_rough.jpg")
 	mat.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_RED
 	mat.metallic=0.0
-	mat.metallic_specular=0.24
+	mat.metallic_specular=0.0
+	# Rock and powder snow are diffuse; avoid a large artificial sun glint.
+	mat.specular_mode=BaseMaterial3D.SPECULAR_DISABLED
 	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
 	mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	var node := MeshInstance3D.new()

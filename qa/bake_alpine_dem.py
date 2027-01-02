@@ -51,6 +51,12 @@ def bake(a,project,name,lat,lon,bearing,base,scale,winter):
     coarse_f=map_coordinates(coarse,[np.broadcast_to(np.linspace(0,H-1,N)[:,None],(N,N)),np.broadcast_to(np.linspace(0,W-1,N)[None,:],(N,N))],order=1)
     dy,dx=np.gradient(y,(DMAX-DMIN)/(N-1),(XMAX-XMIN)/(N-1))
     steep=np.sqrt(dx*dx+dy*dy)
+    # Derive surface cover from uncompressed source relief, not the
+    # artificially flattened road corridor or game-space vertical scale.
+    raw_dy,raw_dx=np.gradient(raw,(DMAX-DMIN)/(N-1)*12.5,(XMAX-XMIN)/(N-1)*12.5)
+    natural_slope=np.sqrt(raw_dx*raw_dx+raw_dy*raw_dy)
+    raw_valley=np.clip((gaussian_filter(raw,6)-raw)/38,0,1)
+    raw_ridge=np.clip((raw-gaussian_filter(raw,8))/52,0,1)
     concave=np.clip((gaussian_filter(y,5)-y)/9,0,1)
     convex=np.clip((y-gaussian_filter(y,8))/15,0,1)
     rng=np.random.default_rng(1319+int(winter))
@@ -63,28 +69,30 @@ def bake(a,project,name,lat,lon,bearing,base,scale,winter):
     normal=np.asarray(Image.open(folder/"rock_face_nor_gl_1k.jpg").convert("RGB"),dtype=np.float32)/255.
     rock_l=0.58*luminance(tile(rock,x,d,42))+0.42*luminance(tile(rock,x,d,105))
     foliage_l=0.66*luminance(tile(leaves,x,d,21))+0.34*luminance(tile(leaves,x,d,68))
-    rock_gain=np.clip(rock_l/0.31,0.54,1.42)
+    rock_gain=np.clip((rock_l/0.31)**1.35,0.48,1.55)
     leaf_gain=np.clip(foliage_l/0.53,0.62,1.40)
-    slope_mask=smooth(.32,.97,steep+(macro-.5)*0.20)
+    slope_mask=smooth(.25,.85,natural_slope+(macro-.5)*0.24)
     altitude=smooth(1720.,2420.,raw+(macro-.5)*220.)
     barren=np.maximum(slope_mask*.90,altitude*.82)
-    rock_col=np.array([145.,142.,129.])[None,None,:]*rock_gain[...,None]
+    rock_col=np.array([132.,130.,122.])[None,None,:]*rock_gain[...,None]
     # Forest, high meadows and scree naturally meet along real contours.
     forest=smooth(0.23,.70,macro+(1-altitude)*.18)*smooth(0.0,.26,1-slope_mask)
     meadow=np.array([107.,124.,76.])[None,None,:]*leaf_gain[...,None]
     canopy=np.array([57.,82.,53.])[None,None,:]*leaf_gain[...,None]
     vegetation=meadow*(1-forest[...,None])+canopy*forest[...,None]
     if winter:
-        pocket=smooth(.18,.86,steep+(detail-.5)*.24)
-        snow=(1-pocket*.92)*smooth(990.,1920.,raw+(macro-.5)*300)
-        snow=np.clip(snow+0.22*concave-0.12*convex,0,1)
-        slate=rock_col*np.array([.79,.85,.94])
+        pocket=smooth(.22,.80,natural_slope+(detail-.5)*.22)
+        snow=(1-pocket*.94)*smooth(980.,1620.,raw+(macro-.5)*360)
+        snow=np.clip(snow+0.22*raw_valley-0.18*raw_ridge,0,1)
+        slate=rock_col*np.array([.64,.72,.83])
         ice=np.array([221.,228.,236.])[None,None,:]*(.94+.06*detail[...,None])
         albedo=slate*(1-snow[...,None])+ice*snow[...,None]
     else:
         snow=np.zeros_like(y)
         albedo=vegetation*(1-barren[...,None])+rock_col*barren[...,None]
-    albedo*=np.clip(1-.27*concave+.10*convex,.70,1.14)[...,None]
+    # Stable local cavity contrast visible from the road at mobile resolution;
+    # no baked directional sunlight or repeated mountain models.
+    albedo*=np.clip(1-.32*raw_valley+.16*raw_ridge-.13*concave+.06*convex,.58,1.22)[...,None]
     albedo*= (.91+.16*macro)[...,None]
     # High-frequency real relief not represented at the coarse mesh
     # resolution, plus normal detail from the existing rock material.
@@ -96,7 +104,7 @@ def bake(a,project,name,lat,lon,bearing,base,scale,winter):
     nn=np.stack([nx,ny,np.ones_like(nx)],axis=-1)
     nn/=np.linalg.norm(nn,axis=-1,keepdims=True)
     normal_rgb=np.uint8(np.clip((nn*.5+.5)*255,0,255))
-    rough=np.uint8(np.clip((.91+.05*macro-.12*barren+.04*snow)*255,0,255))
+    rough=np.uint8(np.clip((.92+.05*macro-.035*barren+.02*snow)*255,0,255))
     Image.fromarray(np.uint8(np.clip(albedo,0,255))).save(folder/(name+"_albedo.jpg"),quality=87,subsampling=0,optimize=True)
     Image.fromarray(normal_rgb).save(folder/(name+"_normal.jpg"),quality=88,subsampling=0,optimize=True)
     Image.fromarray(rough).save(folder/(name+"_rough.jpg"),quality=85,optimize=True)
