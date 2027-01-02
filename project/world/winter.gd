@@ -356,13 +356,14 @@ func ridges(m: RefCounted) -> void:
 					t += rng.randf_range(-0.29,0.29)/rows
 				# Fold the ridge down each flank, opening broad diagonal gullies.
 				var drift := (1.0-t)*0.162*sin(7.3*a+layer)
-				var lift := _elevation(a+drift,layer)+erosion.get_noise_2d(a*radius,t*radius)*0.027
+				var lift := _elevation(a+drift,layer)+erosion.get_noise_2d(a*radius,t*radius)*0.034
 				if layer>0:
 					# Keep the road and approaching traffic visible through the pass.
 					var valley := smoothstep(16.0,62.0,absf(sin(a))*radius)
 					lift = lerpf(-0.055,lift,valley)
 				var r := radius*(0.62+0.38*t)
-				var y := lerpf(-0.08,lift,pow(t,0.92))*radius
+				var fluting := erosion.get_noise_2d(a*radius*1.65+layer*52.0,t*radius*0.7)*0.025*sin(PI*t)
+				var y := lerpf(-0.08,lift,pow(t,0.92))*radius+fluting*radius
 				col.append(Vector3(sin(a)*r,y,-cos(a)*r))
 			grid.append(col)
 		_surface(m,grid,Color(layer*0.5,0,0),false)
