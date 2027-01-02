@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081, preview/0.9.0, preview/0.9.0-wheels, feature/garage-realism]
+    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081, preview/0.9.0, preview/0.9.0-wheels, feature/garage-realism, feature/garage-hud]
   workflow_dispatch:
 
 permissions:
@@ -54,6 +54,8 @@ jobs:
           godot --headless --path project --script ../qa/steering_test.gd 2>&1 | tee build/steering.log
           godot --headless --path project --script ../qa/wheels_test.gd 2>&1 | tee build/wheels.log
           godot --headless --path project --script ../qa/garage_realism_view.gd 2>&1 | tee build/garage-realism.log
+          godot --headless --path project --script ../qa/garage_hud_view.gd 2>&1 | tee build/garage-hud.log
+          grep -q GARAGE_HUD_OK build/garage-hud.log
           grep -q DRIVE_TEST_OK build/test.log
           grep -q ROUTES_TEST_OK build/routes.log
           grep -q ECONOMY_COLLISIONS_OK build/test.log
@@ -73,7 +75,7 @@ jobs:
           grep -q STEERING_TEST_OK build/steering.log
           grep -q WHEELS_TEST_OK build/wheels.log
           grep -q GARAGE_REALISM_OK build/garage-realism.log
-          if grep -qE 'SCRIPT ERROR:|SHADER ERROR:|^ERROR:' build/{import,test,routes,garage,audio,crash,pbr,hud,difficulty,scenic,road-surface,suspension,weather,weather-visual,handling,vehicle-weather,steering,wheels,garage-realism}.log; then exit 1; fi
+          if grep -qE 'SCRIPT ERROR:|SHADER ERROR:|^ERROR:' build/{import,test,routes,garage,audio,crash,pbr,hud,difficulty,scenic,road-surface,suspension,weather,weather-visual,handling,vehicle-weather,steering,wheels,garage-realism,garage-hud}.log; then exit 1; fi
       - name: Export and verify debug APK
         env:
           DEBUG_STORE: ${{ secrets.NAREK_ANDROID_DEBUG_KEYSTORE }}

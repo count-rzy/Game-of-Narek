@@ -49,6 +49,26 @@ func tap(key: String) -> void:
 	await settle()
 
 
+func section_menu(n: int) -> void:
+	while game.shop.page!="home":
+		await tap("back")
+	await tap("tab/"+str(n))
+
+
+func group_menu(key: String) -> void:
+	var target := 0 if key in ["repair","restore"] else (1 if key in ["paint","rims","aero","lights"] else 2)
+	await section_menu(target)
+	await tap("group/"+key)
+
+
+func launch_route() -> void:
+	await tap("drive")
+	if game.shop.page!="routes":
+		check(false,"route picker must open before launch")
+		return
+	await tap("launch")
+
+
 func run() -> void:
 	directory = ProjectSettings.globalize_path("res://../build/progression/")
 	DirAccess.make_dir_recursive_absolute(directory)
@@ -70,10 +90,11 @@ func run() -> void:
 	check(l.owned.is_empty() and l.installed.paint=="orange","old profile gets stock equipment")
 	check(not l.install("paint","blue") and not l.restore(2),"deny unowned or out-of-order upgrades")
 	check(not l.buy("engine","not-a-part") and not l.buy("paint","orange"),"reject unavailable and stock charges")
+	await group_menu("repair")
 	await capture("service")
 	await tap("commit")
 	check(l.balance==403 and l.condition==100 and game.car.wear==Vector2.ZERO,"repair and clear visual damage")
-	await tap("group/restore")
+	await group_menu("restore")
 	check(not l.restore(1) and not game.shop.buttons.has("commit"),"locked restoration")
 	for i in 8:
 		l.begin()
@@ -82,22 +103,22 @@ func run() -> void:
 		check(l.runs==i+1,"one qualifying finish per run")
 		if i==0:
 			check(not l.restore(1) and not l.buy("engine","turbo"),"single run cannot finish progression")
-	await tap("group/restore")
+	await group_menu("restore")
 	await tap("commit")
 	check(l.restoration==1 and l.balance==379 and not l.restore(1),"remove oxidation once")
 	await tap("item/2")
 	await tap("commit")
 	check(l.restoration==2 and l.balance==319,"permanent finish")
 	await capture("restored")
-	await tap("tab/1")
+	await group_menu("paint")
 	await tap("item/1")
 	check(l.installed.paint=="orange" and l.balance==319 and game.shop.changed,"preview is free")
-	await tap("drive")
+	await launch_route()
 	check(not game.in_garage and l.installed.paint=="orange" and game.car.rust.get_shader_parameter("enamel")==Catalog.value({},"paint"),"discard preview on launch")
 	await tap("end")
 	await tap("finish")
 	check(game.in_garage and game.stopped,"return to garage after results")
-	await tap("tab/1")
+	await group_menu("paint")
 	await tap("item/1")
 	await tap("commit")
 	check(l.installed.paint=="orange" and l.balance==316 and not l.buy("paint","blue"),"purchase and installation separate")
@@ -113,33 +134,33 @@ func run() -> void:
 	await tap("item/1")
 	await tap("commit")
 	for key in ["rims","aero","lights"]:
-		await tap("group/"+key)
+		await group_menu(""+key)
 		await tap("item/2")
 		await tap("commit")
 		await tap("commit")
 	check(game.car.aero.mesh!=null and l.balance==253,"fit all cosmetic categories")
 	await tap("right")
 	await tap("left")
-	await tap("group/rims")
+	await group_menu("rims")
 	await capture("tuned")
-	await tap("tab/2")
+	await group_menu("engine")
 	await tap("item/2")
 	await capture("motor-preview")
 	await tap("commit")
 	await tap("commit")
-	await tap("group/brakes")
+	await group_menu("brakes")
 	await tap("item/2")
 	await tap("commit")
 	await tap("commit")
 	check(l.balance==7 and l.installed.brakes=="ceramic" and l.installed.engine=="turbo","fit two upgrades")
-	await tap("group/tires")
+	await group_menu("tires")
 	await tap("item/2")
 	check(not l.buy("tires","slick") and not game.shop.buttons.has("commit"),"insufficient funds")
 	await tap("cancel")
 	await tap("zoom")
 	await capture("zoom")
 	await tap("zoom")
-	await tap("drive")
+	await launch_route()
 	check(not game.in_garage and game.motion.torque>1.3 and game.motion.brake_gain>1.3,"apply technical setup on launch")
 	check(game.car.aero.mesh!=null and game.car.rust.get_shader_parameter("finish_level")==2.0,"keep restored finish and kit on road")
 	game.hud.fingers[0] = "gas"

@@ -117,8 +117,8 @@ func _notification(what: int) -> void:
 		if crash_active:
 			return
 		if in_garage:
-			if shop.changed:
-				shop._activate("cancel")
+			if shop.page!="home" or shop.changed:
+				shop._activate("back")
 			else:
 				sound.shutdown()
 				get_tree().quit()
@@ -214,7 +214,7 @@ func enter_garage() -> void:
 	lens_rain.hide()
 	car.set_weather(0.0,0.0)
 	studio.camera.make_current()
-	studio.angle = -0.94
+	studio.angle = -0.60
 	studio.lift = 0.0
 	studio.zoom = false
 	car.position = Vector3.ZERO
@@ -235,12 +235,12 @@ func _rotate(yaw: float, elevation: float) -> void:
 	studio.angle = wrapf(studio.angle+yaw,-PI,PI)
 	studio.lift = clampf(studio.lift+elevation,-1.13,1.26)
 	car.rotation.y = studio.angle
-	studio.frame(shop.size,shop.center,shop.center-shop.safe.position.x)
+	studio.frame(shop.size,shop.center,shop.available)
 
 
 func _zoom(enabled: bool) -> void:
 	studio.zoom = enabled
-	studio.frame(shop.size,shop.center,shop.center-shop.safe.position.x)
+	studio.frame(shop.size,shop.center,shop.available)
 
 
 func _route_visuals(route: int) -> void:

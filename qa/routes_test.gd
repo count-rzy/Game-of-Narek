@@ -168,9 +168,11 @@ func run() -> void:
 		if failed:
 			break
 		var label: String = ["alpine","winter","japan"][route]
+		await tap("drive")
+		check(game.in_garage and game.shop.page=="routes","route confirmation required")
 		await tap("route/"+str(route))
 		check(game.in_garage and game.shop.route==route,label+" selection")
-		await tap("drive")
+		await tap("launch")
 		var path: Profile = game.motion.path
 		check(not game.stopped and game.road.route==route and path.route==route and game.traffic.path.route==route,label+" shared route")
 		check(game.ledger.balance==bank and game.ledger.runs==runs,label+" progress on switch")

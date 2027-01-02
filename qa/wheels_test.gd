@@ -142,6 +142,26 @@ func tap(key: String) -> void:
 		root.push_input(touch,true)
 	for frame in 3: await process_frame
 
+func section_menu(n: int) -> void:
+	while game.shop.page!="home":
+		await tap("back")
+	await tap("tab/"+str(n))
+
+
+func group_menu(key: String) -> void:
+	var target := 0 if key in ["repair","restore"] else (1 if key in ["paint","rims","aero","lights"] else 2)
+	await section_menu(target)
+	await tap("group/"+key)
+
+
+func launch_route() -> void:
+	await tap("drive")
+	if game.shop.page!="routes":
+		check(false,"route picker must open before launch")
+		return
+	await tap("launch")
+
+
 func run() -> void:
 	game = load("res://drive.tscn").instantiate()
 	game.profile_path = ""
@@ -154,8 +174,8 @@ func run() -> void:
 	game.ledger.balance = 300
 	game.ledger.runs = 8
 	for slot: String in ["rims","tires"]:
-		await tap("tab/1" if slot=="rims" else "tab/2")
-		await tap("group/"+slot)
+		await section_menu(1 if slot=="rims" else 2)
+		await group_menu(""+slot)
 		var part := car.wheel_alloys[0] if slot=="rims" else car.wheel_tyres[0]
 		var options := car.rims if slot=="rims" else car.tyres
 		for i in [1,2]:
@@ -167,7 +187,7 @@ func run() -> void:
 			check(game.ledger.installed[slot]!=id and game.ledger.balance==before-Catalog.PARTS[slot][i][2],"purchase "+id)
 			await tap("commit")
 			check(game.ledger.installed[slot]==id and part.mesh==options[id],"install "+id)
-	await tap("drive")
+	await launch_route()
 	check(not game.in_garage and game.ledger.balance==137 and is_equal_approx(game.motion.tire_gain,1.25),"launch with original prices and grip")
 	check(car.wheel_alloys[0].mesh==car.rims["silver"] and car.wheel_tyres[0].mesh==car.tyres["slick"],"road inherits installed wheels")
 	game.sound.shutdown()

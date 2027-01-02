@@ -67,30 +67,30 @@ func show_pair(i: int) -> void:
 	var rim: String = Catalog.PARTS.rims[i][0]
 	var tire: String = Catalog.PARTS.tires[i][0]
 	var label := rim+"-"+tire
-	await tap("tab/1")
-	await tap("group/rims")
+	await group_menu("paint")
+	await group_menu("rims")
 	if i>0: await purchase(i)
-	await tap("tab/2")
-	await tap("group/tires")
+	await group_menu("engine")
+	await group_menu("tires")
 	if i>0: await purchase(i)
 	var fit: Dictionary = game.ledger.installed
 	check(fit.rims==rim and fit.tires==tire and fit.paint=="red" and game.ledger.restoration==2,"installed "+label)
 	# Lower the view with a normal drag, keeping the near tyre above the
 	# carousel buttons. Four right taps then reveal the opposite corner.
-	touch(0,Vector2(300,420),true)
+	touch(0,Vector2(850,420),true)
 	var drag := InputEventScreenDrag.new()
 	drag.index = 0
-	drag.position = (root.get_final_transform()*Vector2(300,288)).round()
+	drag.position = (root.get_final_transform()*Vector2(850,288)).round()
 	root.push_input(drag,false)
-	touch(0,Vector2(300,288),false)
+	touch(0,Vector2(850,288),false)
 	check(game.studio.lift < -0.7,"garage elevation")
 	await still("garage-"+label+"-rear")
-	await tap("tab/1")
-	await tap("group/rims")
+	await group_menu("paint")
+	await group_menu("rims")
 	for j in 4: await tap("right")
 	await still("garage-"+label+"-front")
 
-	await tap("drive")
+	await launch_route()
 	check(not game.in_garage and not game.stopped,"drive")
 	touch(1,game.hud.buttons.gas.get_center(),true)
 	tick(198)
@@ -119,6 +119,26 @@ func show_pair(i: int) -> void:
 	check(game.in_garage and not game.crash_active,"return to workshop")
 
 
+func section_menu(n: int) -> void:
+	while game.shop.page!="home":
+		await tap("back")
+	await tap("tab/"+str(n))
+
+
+func group_menu(key: String) -> void:
+	var target := 0 if key in ["repair","restore"] else (1 if key in ["paint","rims","aero","lights"] else 2)
+	await section_menu(target)
+	await tap("group/"+key)
+
+
+func launch_route() -> void:
+	await tap("drive")
+	if game.shop.page!="routes":
+		check(false,"route picker must open before launch")
+		return
+	await tap("launch")
+
+
 func run() -> void:
 	folder = ProjectSettings.globalize_path(OUTPUT)
 	if rendering:
@@ -134,11 +154,11 @@ func run() -> void:
 	# eligibility checks, with no reads or writes to the player's profile.
 	game.ledger.balance = 326
 	game.ledger.runs = 8
-	await tap("group/restore")
+	await group_menu("restore")
 	await tap("commit")
 	await tap("item/2")
 	await tap("commit")
-	await tap("tab/1")
+	await group_menu("paint")
 	await purchase(3)
 	for i in Catalog.PARTS.rims.size():
 		await show_pair(i)

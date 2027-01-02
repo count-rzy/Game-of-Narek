@@ -1,0 +1,42 @@
+name: Garage HUD preview
+on:
+  push:
+    branches: [feature/garage-hud]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Godot 4.8 Mobile renderer
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth mesa-vulkan-drivers
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o editor.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  editor.zip" | sha256sum -c -
+          unzip -q editor.zip
+          install -m 755 Godot_v4.8-stable_linux.x86_64 godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Capture the candidate workshop UI
+        run: |
+          set -euo pipefail
+          icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' ! -name '*i686*' -print -quit)"
+          test -s "$icd"
+          export VK_DRIVER_FILES="$icd"
+          mkdir -p build/garage-hud
+          godot --headless --path project --import > build/garage-hud/import.log 2>&1
+          if grep -qE 'SCRIPT ERROR:|SHADER ERROR:|^ERROR:' build/garage-hud/import.log; then cat build/garage-hud/import.log; exit 1; fi
+          python3 qa/capture_garage_hud.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Garage-HUD
+          path: |
+            build/garage-hud/
+          if-no-files-found: error

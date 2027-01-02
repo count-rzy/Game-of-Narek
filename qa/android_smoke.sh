@@ -111,7 +111,23 @@ fi
 sleep 3
 wait_game_focus
 adb exec-out screencap -p > build/android-garage.png
-adb shell input tap 521 492
+# Compact left menu opens a route picker; starting a road requires confirmation.
+function choose_route() {
+  adb shell input tap 875 500
+  sleep 2
+  adb shell input tap 150 "$1"
+  sleep 2
+  adb shell input tap 150 490
+}
+function choose_paint() {
+  adb shell input tap 150 176 # Style
+  sleep 2
+  adb shell input tap 150 140 # Paint
+  sleep 2
+  adb shell input tap 150 "$1" # Item
+  sleep 2
+}
+choose_route 140
 wait_for_log "NAREK_ROAD_VISIBLE orange" 150
 sleep 2
 adb exec-out screencap -p > build/android-start.png
@@ -146,15 +162,12 @@ test "${saved%% *}" -ge 3
 adb shell input tap 204 453
 wait_for_log "NAREK_GARAGE ${saved%% *} orange"
 sleep 2
-adb shell input tap 784 50
-sleep 2
-adb shell input tap 784 229
-sleep 2
+choose_paint 176
 adb exec-out screencap -p > build/android-preview.png
-adb shell input tap 784 485
+adb shell input tap 150 503
 wait_for_log 'NAREK_SHOP buy paint blue'
 sleep 2
-adb shell input tap 784 485
+adb shell input tap 150 503
 wait_for_log 'NAREK_SHOP install paint blue'
 sleep 2
 adb exec-out screencap -p > build/android-installed.png
@@ -170,9 +183,7 @@ sleep 6
 adb exec-out screencap -p > build/android-reopened.png
 # Open the two new roads on the same restored profile. Wait for actual
 # frames of each selected road before capturing it, including on slow GPUs.
-adb shell input tap 316 104
-sleep 2
-adb shell input tap 521 492
+choose_route 176
 wait_for_log "NAREK_ROUTE_VISIBLE 1 blue" 150
 sleep 2
 adb exec-out screencap -p > build/android-painted.png
@@ -182,9 +193,7 @@ sleep 3
 adb shell input tap 204 453
 timeout 90 bash -c 'until [[ $(adb logcat -d -s godot:V | grep -c "NAREK_GARAGE .* blue") -ge 2 ]]; do sleep 2; done'
 sleep 3
-adb shell input tap 514 104
-sleep 2
-adb shell input tap 521 492
+choose_route 212
 wait_for_log "NAREK_ROUTE_VISIBLE 2 blue" 150
 adb exec-out screencap -p > build/android-japan.png
 echo "ANDROID_ROUTES_OK"
@@ -284,11 +293,8 @@ if [[ -n "${PREVIEW_1_APK:-}" ]]; then
   adb logcat -d -s godot:V > build/preview-1-game.log
   reopen_upgrade build/Game-of-Narek.apk orange
   # The purchased blue paint must still be owned (no new charge).
-  adb shell input tap 784 50
-  sleep 2
-  adb shell input tap 784 229
-  sleep 2
-  adb shell input tap 784 485
+  choose_paint 176
+  adb shell input tap 150 503
   wait_for_log "NAREK_SHOP install paint blue $expected"
   adb exec-out screencap -p > build/android-preview-upgrade.png
   adb logcat -d -s godot:V > build/preview-upgrade.log

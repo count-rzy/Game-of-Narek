@@ -64,6 +64,26 @@ func mesh_budget() -> void:
 	check(triangles>6000 and triangles<60000,"triangle budget")
 	print("GARAGE_MESH_BUDGET ",batches," batches ",triangles," triangles")
 
+func section_menu(n: int) -> void:
+	while game.shop.page!="home":
+		await tap("back")
+	await tap("tab/"+str(n))
+
+
+func group_menu(key: String) -> void:
+	var target := 0 if key in ["repair","restore"] else (1 if key in ["paint","rims","aero","lights"] else 2)
+	await section_menu(target)
+	await tap("group/"+key)
+
+
+func launch_route() -> void:
+	await tap("drive")
+	if game.shop.page!="routes":
+		check(false,"route picker must open before launch")
+		return
+	await tap("launch")
+
+
 func run() -> void:
 	folder = ProjectSettings.globalize_path(OUT)
 	if rendering:
@@ -76,19 +96,20 @@ func run() -> void:
 	game.hud.set_process(false)
 	game.ledger.balance = 326
 	game.ledger.runs = 8
-	await tap("group/restore")
+	await group_menu("restore")
 	await tap("commit")
 	await tap("item/2")
 	await tap("commit")
-	await tap("tab/1")
+	await group_menu("paint")
 	await tap("item/3")
 	await tap("commit")
 	await tap("commit")
-	await tap("group/rims")
+	await group_menu("rims")
 	await tap("item/1")
 	await tap("commit")
 	await tap("commit")
-	await tap("tab/0")
+	await section_menu(0)
+	await tap("back")
 	check(game.in_garage and game.ledger.restoration==2,"real shop inputs")
 	check(game.ledger.installed.paint=="red" and game.ledger.installed.rims=="bronze","real tuning installed")
 	if not baseline: mesh_budget()
@@ -102,7 +123,7 @@ func run() -> void:
 	root.size = SMALL
 	for i in 5: await process_frame
 	await still("small",SMALL)
-	await tap("drive")
+	await launch_route()
 	check(not game.in_garage,"drive from garage")
 	await process_frame
 	await tap("end")

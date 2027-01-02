@@ -56,6 +56,9 @@ func exercise(screen: Vector2i) -> void:
 		tap(button.position+Vector2(3,3))
 		check(is_equal_approx(game.studio.angle,start-PI/4 if side=="left" else start),"garage rotation "+side)
 	tap(shop.buttons.drive.get_center())
+	for frame in 2: await process_frame
+	check(game.in_garage and shop.buttons.has("launch"),"route confirmation required")
+	tap(shop.buttons.launch.get_center())
 	var hud = game.hud
 	check(not game.in_garage and not game.stopped,"start via drive button")
 	check(hud.size==Vector2(1280 if screen.x==960 else 1601,720),"expanded viewport")
