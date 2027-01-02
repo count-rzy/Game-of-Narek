@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081, preview/0.9.0, preview/0.9.0-wheels, feature/garage-realism, feature/garage-hud, feature/garage-props-realism]
+    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081, preview/0.9.0, preview/0.9.0-wheels, feature/garage-realism, feature/garage-hud, feature/garage-props-realism, feature/audio-realism]
   workflow_dispatch:
 
 permissions:
@@ -63,6 +63,7 @@ jobs:
           grep -q ECONOMY_COLLISIONS_OK build/test.log
           grep -q GARAGE_TEST_OK build/garage.log
           grep -q AUDIO_TEST_OK build/audio.log
+          grep -q AUDIO_REALISM_OK build/audio.log
           grep -q CRASH_TEST_OK build/crash.log
           grep -q PBR_TEST_OK build/pbr.log
           grep -q HUD_TEST_OK build/hud.log
@@ -193,6 +194,24 @@ jobs:
           # Build Tools use either "Signer #1" or "V3.0 Signer:".
           # Pin the certificate itself and reject empty or additional signers.
           for report in "${reports[@]}"; do
+            grep -Fx 'Number of signers: 1' "$report"
+            digest="$(awk '/ certificate SHA-256 digest:/ {print $NF}' "$report" | sort -u)"
+            test "$digest" = 439e5fe96073d29e2919a54e78ee1132ef66ca56e7eae7594c83ed7743400faf
+          done
+          echo "SIGNER_MATCH_OK $digest"
+          echo "PREVIOUS_APK=$previous" >> "$GITHUB_ENV"
+          echo "PREVIOUS_GARAGE=1" >> "$GITHUB_ENV"
+      - name: Verify published v0.9.0 APK and matching signing certificate
+        if: github.repository == 'count-rzy/Game-of-Narek' && github.ref_name == 'feature/audio-realism'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/legacy"
+          previous="$RUNNER_TEMP/legacy/Game-of-Narek.apk"
+          curl -fsSL --retry 3 https://github.com/count-rzy/Game-of-Narek/releases/download/v0.9.0/Game-of-Narek.apk -o "$previous"
+          echo "cb8e3b82626ef2ca2d550d4f8606f020d1c75611cfe2989684de2811b15fb6f2  $previous" | sha256sum -c -
+          sdk_tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$sdk_tools" verify --verbose --print-certs "$previous" | tee build/legacy-signer.log
+          for report in build/legacy-signer.log build/signer.log; do
             grep -Fx 'Number of signers: 1' "$report"
             digest="$(awk '/ certificate SHA-256 digest:/ {print $NF}' "$report" | sort -u)"
             test "$digest" = 439e5fe96073d29e2919a54e78ee1132ef66ca56e7eae7594c83ed7743400faf

@@ -20,6 +20,7 @@ emulator_pid=$!
 function cleanup() {
   tail -20 build/emulator.log
   timeout 8 adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.log || true
+  timeout 8 adb logcat -d -b crash > build/android-crash.log || true
   tail -80 build/android.log
   kill "$emulator_pid" || true
 }
@@ -262,6 +263,8 @@ wait "$winter_pid"
 echo "ANDROID_WEATHER_OK"
 adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.log
 if adb logcat -d -b events | grep -E "am_anr.*com\.countrzy\.gameofnarek"; then exit 1; fi
+adb logcat -d -b crash > build/android-crash.log
+if grep -E '>>> com\.countrzy\.gameofnarek(\.qa)? <<<|Process: com\.countrzy\.gameofnarek' build/android-crash.log; then exit 1; fi
 if grep -E 'SCRIPT ERROR|SHADER ERROR|FATAL EXCEPTION|Parse Error|NAREK_QA_CRASH_FAIL|NAREK_QA_WEATHER_FAIL' build/{game,android}.log; then exit 1; fi
 
 # The direct 0.8.1 upgrade and the entire smoke run above are independent
@@ -299,6 +302,8 @@ if [[ -n "${PREVIEW_1_APK:-}" ]]; then
   adb exec-out screencap -p > build/android-preview-upgrade.png
   adb logcat -d -s godot:V > build/preview-upgrade.log
   if adb logcat -d -b events | grep -E "am_anr.*com\.countrzy\.gameofnarek"; then exit 1; fi
+adb logcat -d -b crash > build/android-crash.log
+if grep -E '>>> com\.countrzy\.gameofnarek(\.qa)? <<<|Process: com\.countrzy\.gameofnarek' build/android-crash.log; then exit 1; fi
   if grep -E 'SCRIPT ERROR|SHADER ERROR|FATAL EXCEPTION|Parse Error' build/{preview-1-game,preview-upgrade}.log; then exit 1; fi
   echo "PREVIEW_1_UPGRADE_OK $restored orange -> owned blue" | tee -a build/upgrade.log
 fi
