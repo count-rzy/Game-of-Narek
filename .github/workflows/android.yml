@@ -171,9 +171,14 @@ jobs:
           echo "22a1fd9864e1789d10ac6a7ad95fce554e01c8082c0225d4583b2d49e37b9f9a  $previous" | sha256sum -c -
           sdk_tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
           "$sdk_tools" verify --verbose --print-certs "$previous" | tee build/legacy-signer.log
-          grep '^Signer #1 certificate SHA-256 digest:' build/legacy-signer.log > build/legacy-cert.txt
-          grep '^Signer #1 certificate SHA-256 digest:' build/signer.log > build/preview-cert.txt
-          cmp build/legacy-cert.txt build/preview-cert.txt
+          # Build Tools use either "Signer #1" or "V3.0 Signer:".
+          # Pin the certificate itself and reject empty or additional signers.
+          for report in build/legacy-signer.log build/signer.log; do
+            grep -Fx 'Number of signers: 1' "$report"
+            digest="$(awk '/ certificate SHA-256 digest:/ {print $NF}' "$report" | sort -u)"
+            test "$digest" = 439e5fe96073d29e2919a54e78ee1132ef66ca56e7eae7594c83ed7743400faf
+          done
+          echo "SIGNER_MATCH_OK $digest"
           echo "PREVIOUS_APK=$previous" >> "$GITHUB_ENV"
           echo "PREVIOUS_GARAGE=1" >> "$GITHUB_ENV"
       - name: Boot Android and exercise the garage, driving and saved equipment
