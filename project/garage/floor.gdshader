@@ -1,5 +1,6 @@
 shader_type spatial;
 #include "../world/pbr.gdshaderinc"
+uniform sampler2D aggregate : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 varying vec3 local;
 
 float hash(vec2 p) {
@@ -23,11 +24,14 @@ void fragment() {
 	vec2 p = local.xz;
 	vec2 uv = p*0.62;
 	float grain = sample_surface_color(uv,3);
+	float grit = texture(aggregate,p*0.41).r;
+	float micro = texture(aggregate,p*1.32+vec2(0.32,0.17)).r;
 	vec4 mat = sample_surface(uv,3);
 	float broad = noise(p*0.59);
 	float smudge = noise(p*2.1);
-	vec3 concrete = vec3(0.112,0.119,0.121);
-	concrete *= (0.64+grain*0.72)*(0.76+broad*0.44);
+	vec3 concrete = vec3(0.073,0.082,0.083);
+	concrete *= (0.42+grain*1.16)*(0.66+broad*0.51);
+	concrete *= (0.78 + grit*1.20) * (0.89 + micro*0.34);
 	// Saw-cut slab joints; no glossy coloured tile grid.
 	vec2 seam = abs(fract((p+vec2(0.4,0.18))/vec2(2.8,2.4)+0.5)-0.5);
 	float joint = 1.0-smoothstep(0.002,0.008,min(seam.x,seam.y));
@@ -36,8 +40,12 @@ void fragment() {
 	float track = exp(-pow((abs(p.x)-0.9)*8.0,2.0)) * (0.19+0.44*noise(vec2(p.y*0.75,p.x*6.1)));
 	float oil = max(blot(p,vec2(-0.22,-0.48),vec2(0.61,0.87),0.54),blot(p,vec2(2.24,-2.37),vec2(0.47,0.29),0.6));
 	oil=max(oil,blot(p,vec2(-3.65,-3.48),vec2(0.98,0.48),0.75));
+	oil=max(oil,blot(p,vec2(-2.31,1.97),vec2(0.66,0.40),0.89)*0.64);
+	oil=max(oil,blot(p,vec2(1.87,3.1),vec2(0.44,0.25),1.1)*0.55);
+	float curved = abs(p.x-0.45*sin(p.y*0.43))-1.18;
+	track=max(track,exp(-pow(curved*6.4,2.0))*smoothstep(0.67,1.8,p.y)*(0.18+0.41*smudge));
 	oil *= 0.53+smudge*0.47;
-	concrete *= 1.0-0.30*track-0.38*oil;
+	concrete *= 1.0-0.34*track-0.46*oil;
 	// Dark contact band directly below the car, plus the real key-light shadow.
 	float contact = exp(-pow(abs(p.x)*1.15,4.0)-pow(abs(p.y)*0.43,4.0));
 	concrete *= 1.0-0.33*contact;
@@ -51,5 +59,5 @@ void fragment() {
 	METALLIC=0.02;
 	SPECULAR=0.30;
 	AO=mix(1.0,mat.a,0.6)*(1.0-contact*0.15);
-	NORMAL=surface_normal(NORMAL,VERTEX,uv,mat.rg*2.0-1.0,0.36);
+	NORMAL=surface_normal(NORMAL,VERTEX,uv,mat.rg*2.0-1.0,0.54);
 }

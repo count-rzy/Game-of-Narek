@@ -19,14 +19,14 @@ func _ready() -> void:
 	camera.environment.background_color = Color("141c26")
 	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	camera.environment.ambient_light_color = Color("c4c9c8")
-	camera.environment.ambient_light_energy = 0.59
+	camera.environment.ambient_light_energy = 0.47
 	camera.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	Bay.new().build(self)
-	_light(Vector3(-2.2,3.7,1.4),Color("fff0d8"),3.5,9.2,true)
-	_light(Vector3(3.1,3.5,1.8),Color("deecf3"),2.7,9.4,false)
-	_light(Vector3(0,3.9,-3.1),Color("e4eff4"),3.4,8.7,false)
-	_light(Vector3(-4.3,2.2,-3.5),Color("ffd9a4"),0.8,3.8,false)
-	_light(Vector3(4.6,2.7,-3.9),Color("e9e3d5"),0.65,3.8,false)
+	_light(Vector3(-2.2,3.7,1.4),Color("fff0d8"),3.6,9.2,true)
+	_light(Vector3(3.1,3.5,1.8),Color("deecf3"),2.4,9.4,false)
+	_light(Vector3(0,3.9,-3.1),Color("e4eff4"),3.1,8.7,false)
+	_light(Vector3(-4.3,2.2,-3.5),Color("ffd9a4"),1.1,3.8,false)
+	_light(Vector3(4.6,2.7,-3.9),Color("e9e3d5"),0.75,3.8,false)
 
 
 func frame(view: Vector2, focus: float, available: float) -> void:

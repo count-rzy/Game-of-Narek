@@ -2,7 +2,7 @@ extends RefCounted
 ## Original NAREK Motor Works service bay. All static props are grouped by
 ## material, keeping draw calls independent of the number of workshop fittings.
 const Batch = preload("../art/mesh_builder.gd")
-const WALL := Color("797b77")
+const WALL := Color("6a706f")
 const LOWER := Color("454e50")
 const STEEL := Color("41494b")
 const CHARCOAL := Color("252b2d")
@@ -47,6 +47,7 @@ func build(parent: Node3D) -> void:
 	material.shader = preload("floor.gdshader")
 	material.set_shader_parameter("surface_color",preload("../art/terrain/surface_color.jpg"))
 	material.set_shader_parameter("surface_pbr",preload("../art/terrain/surface_pbr.png"))
+	material.set_shader_parameter("aggregate",preload("../art/terrain/asphalt_02_diff_1k.jpg"))
 	ground.material_override = material
 	bay.add_child(ground)
 	_shell()
@@ -60,6 +61,7 @@ func build(parent: Node3D) -> void:
 	paint.bake(bay,"PaintedEquipment",_texture_material(4,0.58,0.14,0.31,Vector2(1.6,1.6)))
 	dark.bake(bay,"DarkRecesses",Batch.paint(0.91,0.05))
 	chrome.bake(bay,"MachinedHardware",Batch.paint(0.42,0.55))
+	rubber.smooth_normals(0.79)
 	rubber.bake(bay,"RubberAndCables",Batch.paint(0.88,0.0))
 	var emissive := Batch.paint()
 	emissive.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -175,7 +177,7 @@ func _shutter() -> void:
 		metal.box(p+Vector3(x-0.10,0.42,0.05),Vector3(0.04,0.06,0.07),CHROME)
 		metal.box(p+Vector3(x+0.10,0.42,0.05),Vector3(0.04,0.06,0.07),CHROME)
 	# Original shop branding on a restrained metal plaque hung from rails.
-	var sign := Vector3(0,2.46,-4.80)
+	var sign := Vector3(0,1.98,-4.80)
 	metal.box(sign,Vector3(3.04,0.67,0.08),CHARCOAL)
 	metal.box(sign+Vector3(0,0,0.049),Vector3(2.98,0.59,0.018),Color("3b4040"))
 	_bolts(-1.38,1.38,sign.y-0.24,sign.z+0.071,4)
@@ -333,7 +335,7 @@ func _service_equipment() -> void:
 	# Lift columns frame the working area, deliberately behind/away from the
 	# car and touch targets. Arms are stowed along the rear wall.
 	for side: float in [-1.0,1.0]:
-		var p := Vector3(3.18*side,0,-2.19)
+		var p := Vector3(3.15*side,0,-3.24)
 		metal.box(p+Vector3(0,0.08,0),Vector3(0.64,0.15,0.86),CHARCOAL)
 		paint.box(p+Vector3(0,1.62,0),Vector3(0.32,3.17,0.39),Color("59666a"))
 		metal.box(p+Vector3(0,1.60,0.23),Vector3(0.18,3.06,0.075),CHARCOAL)
@@ -348,13 +350,13 @@ func _service_equipment() -> void:
 		for x in [-0.20,0.20]:
 			for z in [-0.30,0.30]:
 				chrome.cylinder(p+Vector3(x,0.168,z),Vector3.UP,0.036,0.05,0.05,CHROME,6)
-	_label("LIFT",Vector3(-3.18,2.60,-1.893),18,Color("c6c9c3"),0.004)
+	_label("LIFT",Vector3(-3.15,2.60,-2.943),18,Color("c6c9c3"),0.004)
 	# Hydraulic power unit on far side of the lift.
-	var pump := Vector3(3.47,1.43,-2.30)
+	var pump := Vector3(3.44,1.43,-3.35)
 	metal.box(pump,Vector3(0.27,0.48,0.28),STEEL)
 	metal.cylinder(pump+Vector3.UP*0.32,Vector3.UP,0.27,0.115,0.115,CHROME,16)
 	rubber.beam(pump+Vector3.BACK*0.15,pump+Vector3(0.18,-0.31,0.18),0.035,0.035,RUBBER)
-	rubber.beam(pump+Vector3(0.18,-0.31,0.18),Vector3(3.27,0.65,-2.17),0.035,0.035,RUBBER)
+	rubber.beam(pump+Vector3(0.18,-0.31,0.18),Vector3(3.24,0.65,-3.22),0.035,0.035,RUBBER)
 	# Low trolley jack with wheeled chassis and long, angled handle.
 	var jack := Vector3(-4.04,0,-2.83)
 	paint.box(jack+Vector3(0,0.092,0),Vector3(0.28,0.15,0.78),RED)
