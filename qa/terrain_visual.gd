@@ -58,7 +58,7 @@ func pose(distance: float, wet: bool) -> void:
 func shot(label: String,distance: float,wet := false) -> void:
 	pose(distance,wet)
 	if recording:
-		for f in 3: await RenderingServer.frame_post_draw
+		for f in 8: await RenderingServer.frame_post_draw
 		var img := root.get_texture().get_image()
 		check(img.get_size()==Vector2i(1280,720),"image resolution")
 		var black := 0
@@ -100,9 +100,10 @@ func run() -> void:
 			await shot("09-winter-snow",750.0,true)
 		else:
 			await shot("10-japan-reference",350.0)
+	if not failed: print("TERRAIN_VISUAL_OK")
+	else: print("TERRAIN_VISUAL_FAILED")
 	game.sound.shutdown()
 	game.queue_free()
 	await process_frame
 	await create_timer(0.3).timeout
-	if not failed: print("TERRAIN_VISUAL_OK")
 	quit(1 if failed else 0)
