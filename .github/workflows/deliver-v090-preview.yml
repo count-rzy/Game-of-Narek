@@ -1,0 +1,78 @@
+name: Publish approved 0.9.0 test pre-release
+on:
+  push:
+    branches: [delivery/v090-preview]
+    paths: ['.github/workflows/deliver-v090-preview.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: deliver-v090-preview
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: count-rzy/Game-of-Narek
+      TARGET: 7db348404e83c3a809a9c6fb04361ed2797545e4
+      TAG: v0.9.0-preview.1
+      RUN: '53230932362'
+      ARTIFACT: '18438835198'
+    steps:
+      - name: Validate the exact tested source and artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/$RUN --jq .head_sha)" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/actions/runs/$RUN --jq .conclusion)" = success
+          test "$(gh api repos/$GH_REPO/actions/artifacts/$ARTIFACT --jq .workflow_run.head_sha)" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/actions/artifacts/$ARTIFACT --jq .digest)" = "sha256:311a38c40b1736622ef0a5d967958643498ad7b44541ceffdb6041d4d62c4bf3"
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "3500dc2ba526b577d226cc8a2c2500122b4cad28"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; stopping without replacing assets."
+            exit 1
+          fi
+          if gh api repos/$GH_REPO/git/ref/tags/$TAG >/dev/null 2>&1; then
+            echo "Tag already exists; stopping."
+            exit 1
+          fi
+          gh api repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip > Game-of-Narek-0.9.0-preview.zip
+          echo "311a38c40b1736622ef0a5d967958643498ad7b44541ceffdb6041d4d62c4bf3  Game-of-Narek-0.9.0-preview.zip" | sha256sum -c -
+          unzip -t Game-of-Narek-0.9.0-preview.zip
+          unzip -j Game-of-Narek-0.9.0-preview.zip Game-of-Narek.apk SHA256SUMS
+          sha256sum -c SHA256SUMS
+          echo "9fe6266f415140e9023d4fc96dfc55e63c7be429b28cbd316fb90119152cb3d7  Game-of-Narek.apk" | sha256sum -c -
+      - name: Create draft and attach only the verified preview files
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'EOF'
+          Тестовая сборка **0.9.0 Weather & Handling**. Не финальный релиз.
+
+          - Динамические дождь, снег и туман, мокрые поверхности, высыхание, капли на камере.
+          - Лёгкий контролируемый зимний занос; модель KX81 и сохранения сохранены.
+          - 15 наборов автоматических тестов, 81 комбинация тюнинга и проверки Android, включая обновление с 0.8.1, прошли.
+          - [Проверенная сборка CI](https://github.com/count-rzy/Game-of-Narek/actions/runs/53230932362).
+          - Физический тест 60 FPS на POCO X6 Pro для 0.9.0 ещё не подтверждён.
+
+          Скачайте APK напрямую или ZIP (с APK и SHA256SUMS). Устанавливайте поверх 0.8.1 без удаления игры.
+
+          Авторы: Suren Ayvazyan (count-rzy), Narek Ayvazyan.
+          EOF
+          gh release create "$TAG" --target "$TARGET" --title "0.9.0 Preview — Weather & Handling" --draft --prerelease --latest=false --notes-file notes.md Game-of-Narek.apk Game-of-Narek-0.9.0-preview.zip SHA256SUMS
+          gh release view "$TAG" --json tagName,isDraft,isPrerelease,targetCommitish,assets > draft.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('draft.json'))
+          assert d['tagName'] == 'v0.9.0-preview.1'
+          assert d['isDraft'] and d['isPrerelease']
+          assert d['targetCommitish'] == '7db348404e83c3a809a9c6fb04361ed2797545e4'
+          assets = {x['name']: x['size'] for x in d['assets']}
+          assert assets == {'Game-of-Narek.apk':78186492, 'Game-of-Narek-0.9.0-preview.zip':77767060, 'SHA256SUMS':84}, assets
+          PY
+          gh release edit "$TAG" --draft=false --prerelease --latest=false
+          gh api repos/$GH_REPO/releases/tags/$TAG --jq '{tag_name,prerelease,draft,target_commitish,assets:[.assets[]|{name,size,digest,browser_download_url}]}'
+          test "$(gh api repos/$GH_REPO/git/ref/tags/$TAG --jq .object.sha)" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "3500dc2ba526b577d226cc8a2c2500122b4cad28"
