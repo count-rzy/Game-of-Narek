@@ -1,34 +1,34 @@
 name: Garage props preview
 on:
   push:
-    branches: [feature/garage-props-realism]
+    branches: [feature/garage-props-realism, feature/narek-workshop-audio]
 permissions:
   contents: read
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 23
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
-          ref: c1e7ee204ca61011075d3a0cec61b9a21804749c
+          ref: ${{ github.ref_name == 'feature/narek-workshop-audio' && '96c3584c357f9f94aad6af66608e94cc63df891a' || 'c1e7ee204ca61011075d3a0cec61b9a21804749c' }}
           path: baseline
           persist-credentials: false
       - name: Set up Godot 4.8 Mobile renderer
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends xvfb xauth mesa-vulkan-drivers
+          sudo apt-get install -y --no-install-recommends xvfb xauth mesa-vulkan-drivers ffmpeg
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o editor.zip
           echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  editor.zip" | sha256sum -c -
           unzip -q editor.zip
           install -m 755 Godot_v4.8-stable_linux.x86_64 godot
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Capture candidate and exact previous garage HUD build
+      - name: Capture the candidate and pinned previous workshop from the same cameras
         run: |
           set -euo pipefail
           icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' ! -name '*i686*' -print -quit)"
@@ -37,17 +37,24 @@ jobs:
           mkdir -p build/garage-props
           godot --headless --path project --import > build/garage-props/import.log 2>&1
           if grep -qE 'SCRIPT ERROR:|SHADER ERROR:|^ERROR:' build/garage-props/import.log; then cat build/garage-props/import.log; exit 1; fi
-          python3 qa/capture_garage_props.py
+          python3 qa/capture_garage_props.py --motion
+          ffmpeg -v error -framerate 24 -i build/garage-props/frames/%03d.jpg \
+            -c:v libx264 -pix_fmt yuv420p -crf 16 -movflags +faststart build/garage-props/garage.mp4
+          test "$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 build/garage-props/garage.mp4)" = 72
           cp qa/garage_props_view.gd qa/capture_garage_props.py baseline/qa/
           cd baseline
           mkdir -p build/garage-props
           godot --headless --path project --import > build/garage-props/import.log 2>&1
+          if grep -qE 'SCRIPT ERROR:|SHADER ERROR:|^ERROR:' build/garage-props/import.log; then cat build/garage-props/import.log; exit 1; fi
           python3 qa/capture_garage_props.py --baseline
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: Garage-props-before-after
           path: |
-            build/garage-props/
-            baseline/build/garage-props/
+            build/garage-props/*.log
+            build/garage-props/*.png
+            build/garage-props/garage.mp4
+            baseline/build/garage-props/*.log
+            baseline/build/garage-props/*.png
           if-no-files-found: error

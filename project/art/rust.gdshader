@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "dent.gdshaderinc"
+#include "../garage/workshop_reflection.gdshaderinc"
 #include "reflect.gdshaderinc"
 #include "photo_reflect.gdshaderinc"
 uniform vec4 enamel : source_color = vec4(0.749,0.357,0.165,1.0);
@@ -81,11 +82,9 @@ void fragment(){
 	float fres=pow(1.0-clamp(abs(dot(NORMAL,VIEW)),0.0,1.0),4.0);
 	float coat=(1.0-oxide)*(1.0-scratch)*(0.07+0.12*clean+0.14*polished)*(1.0-road_dirt);
 	if(indoor) {
-		// Two broad softbox reflections are aligned across the actual curved
-		// panels, not painted metallic stripes. Direct garage lights remain PBR.
-		float softbox=1.0-smoothstep(0.018,0.15,abs(dir.y-0.27+0.15*dir.x));
-		float second=1.0-smoothstep(0.025,0.23,abs(dir.y-0.71));
-		EMISSION=(vec3(0.73,0.83,0.94)*softbox+vec3(0.64,0.51,0.35)*second*0.66)*coat*(0.31+0.69*fres);
+		vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
+		vec3 bars=workshop_reflection(world,dir,mix(0.48,0.12,polished));
+		EMISSION=bars*coat*(0.97+1.3*fres);
 	} else {
 		// WEATHER-01 film follows the existing fine paint grain. Leave the oxide
 		// rough and retain the full polished clear coat at every moisture level.

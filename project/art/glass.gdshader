@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded, depth_prepass_alpha;
 #include "dent.gdshaderinc"
+#include "../garage/workshop_reflection.gdshaderinc"
 #include "reflect.gdshaderinc"
 #include "photo_reflect.gdshaderinc"
 uniform bool premium=false;
@@ -34,16 +35,15 @@ void fragment() {
 			reflected=mix(reflected,vec3(0.031,0.049,0.039),trees*0.82);
 		}
 		if(indoor) {
-			float strip=1.0-smoothstep(0.035,0.16,abs(ray.y-0.30+0.13*ray.x));
-			float second=1.0-smoothstep(0.05,0.26,abs(ray.y-0.68));
-			reflected=vec3(0.035,0.052,0.066)+vec3(0.48,0.66,0.78)*strip+vec3(0.23,0.24,0.21)*second;
+			vec3 world=(INV_VIEW_MATRIX*vec4(VERTEX,1.0)).xyz;
+			reflected=vec3(0.028,0.046,0.059)+workshop_reflection(world,ray,0.155)*1.34;
 		}
 		// Bright sky at a low chase angle: distinguish curved rear glass.
 		float rear=smoothstep(0.72,1.22,panel.z)*(1.0-smoothstep(0.62,0.73,abs(panel.x)));
 		vec3 daylight=route==2?vec3(0.48,0.29,0.17):(route==1?vec3(0.44,0.58,0.72):vec3(0.32,0.45,0.53));
 		float sweep=smoothstep(0.05,0.52,ray.y+0.25)*(0.5+0.5*smoothstep(0.81,1.29,panel.y));
 		float sky_strip=rear*(1.0-smoothstep(0.045,0.20,abs(ray.y+0.18*ray.x-0.12)));
-		if(indoor) daylight=vec3(0.39,0.52,0.64);
+		if(indoor) { daylight=vec3(0.19,0.26,0.34); sky_strip=0.0; }
 		reflected=mix(reflected,daylight,0.18+0.21*sweep);
 		ALPHA+=rear*(0.06+0.12*sky_strip);
 		ALBEDO=vec3(0.025,0.041,0.052)+reflected*(0.25+0.52*fresnel)+daylight*sky_strip*0.34;

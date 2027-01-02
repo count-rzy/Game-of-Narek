@@ -2,6 +2,7 @@ extends Node3D
 ## The workshop has its own lighting and camera. The coupe itself is shared.
 const Bay = preload("bay.gd")
 var camera := Camera3D.new()
+var floor_material: ShaderMaterial
 var angle := -0.94
 var zoom := false
 var lift := 0.0
@@ -18,18 +19,34 @@ func _ready() -> void:
 	camera.environment.background_mode = Environment.BG_COLOR
 	camera.environment.background_color = Color("141c26")
 	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	camera.environment.ambient_light_color = Color("c4c9c8")
-	camera.environment.ambient_light_energy = 0.47
+	camera.environment.ambient_light_color = Color("bdcbd7")
+	camera.environment.ambient_light_energy = 0.32
 	camera.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	Bay.new().build(self)
-	_light(Vector3(-2.2,3.7,1.4),Color("fff0d8"),3.6,9.2,true)
-	_light(Vector3(3.1,3.5,1.8),Color("deecf3"),2.4,9.4,false)
-	_light(Vector3(0,3.9,-3.1),Color("e4eff4"),3.1,8.7,false)
-	_light(Vector3(-4.3,2.2,-3.5),Color("ffd9a4"),1.1,3.8,false)
-	_light(Vector3(4.6,2.7,-3.9),Color("e9e3d5"),0.75,3.8,false)
+	floor_material = Bay.new().build(self)
+	# A single spot shadow map covers the coupe.
+	var key := SpotLight3D.new()
+	add_child(key)
+	key.position = Vector3(-1.88,4.06,1.4)
+	key.look_at(Vector3(0,0.55,0))
+	key.light_color = Color("ffe0b9")
+	key.light_energy = 6.6
+	key.spot_range = 8.1
+	key.spot_angle = 47.0
+	key.spot_angle_attenuation = 0.90
+	key.spot_attenuation = 1.03
+	key.light_specular = 0.76
+	key.shadow_enabled = true
+	key.shadow_bias = 0.035
+	key.shadow_normal_bias = 0.42
+	_light(Vector3(1.36,3.27,3.45),Color("ffecd7"),2.49,6.15)
+	_light(Vector3(0.18,3.65,-2.55),Color("bddff9"),3.05,5.3)
+	_light(Vector3(-4.68,2.11,-3.96),Color("ffcb89"),1.72,2.95)
+	_light(Vector3(-5.06,3.34,-4.0),Color("a2d9ff"),1.54,3.75)
+	_light(Vector3(4.94,3.23,-3.27),Color("a7d7ff"),2.3,4.32)
 
 
 func frame(view: Vector2, focus: float, available: float) -> void:
+	floor_material.set_shader_parameter("car_yaw",Vector2(cos(angle),sin(angle)))
 	size = view
 	centre_x = focus
 	half_bay = available
@@ -48,15 +65,12 @@ func _compose() -> void:
 	camera.h_offset = (0.5*size.x-centre_x)*scale/size.y
 
 
-func _light(p: Vector3, c: Color, energy: float, radius: float, shadows: bool) -> void:
+func _light(p: Vector3, c: Color, energy: float, radius: float) -> void:
 	var light := OmniLight3D.new()
 	light.position = p
 	light.light_color = c
 	light.light_energy = energy
 	light.omni_range = radius
 	light.omni_attenuation = 1.04
-	light.light_specular = 0.72
-	light.shadow_enabled = shadows
-	light.shadow_bias = 0.035
-	light.shadow_normal_bias = 0.45
+	light.light_specular = 0.52
 	add_child(light)

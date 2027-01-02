@@ -20,6 +20,7 @@ var dark = Batch.new()
 var chrome = Batch.new()
 var rubber = Batch.new()
 var lights = Batch.new()
+var prints = Batch.new()
 var bay: Node3D
 
 func _texture_material(kind: int, rough: float, metallic: float, variation: float, scale: Vector2) -> ShaderMaterial:
@@ -32,9 +33,10 @@ func _texture_material(kind: int, rough: float, metallic: float, variation: floa
 	material.set_shader_parameter("material_metal",metallic)
 	material.set_shader_parameter("weathering",variation)
 	material.set_shader_parameter("material_scale",scale)
+	if kind==4: material.set_shader_parameter("brushed",0.46)
 	return material
 
-func build(parent: Node3D) -> void:
+func build(parent: Node3D) -> ShaderMaterial:
 	bay = Node3D.new()
 	bay.name = "RealisticWorkshop"
 	parent.add_child(bay)
@@ -48,6 +50,7 @@ func build(parent: Node3D) -> void:
 	material.set_shader_parameter("surface_color",preload("../art/terrain/surface_color.jpg"))
 	material.set_shader_parameter("surface_pbr",preload("../art/terrain/surface_pbr.png"))
 	material.set_shader_parameter("aggregate",preload("../art/terrain/asphalt_02_diff_1k.jpg"))
+	material.set_shader_parameter("floor_masks",preload("../art/garage/floor_masks.png"))
 	ground.material_override = material
 	bay.add_child(ground)
 	_shell()
@@ -57,7 +60,11 @@ func build(parent: Node3D) -> void:
 	_floor_details()
 	concrete.bake(bay,"ConcreteAndPlaster",_texture_material(3,0.83,0.0,0.78,Vector2(0.72,0.72)))
 	metal.bake(bay,"IndustrialSteel",_texture_material(4,0.63,0.56,0.59,Vector2(1.24,1.24)))
-	paint.bake(bay,"PaintedEquipment",_texture_material(4,0.58,0.14,0.31,Vector2(1.6,1.6)))
+	paint.smooth_normals(0.89)
+	var enamel := _texture_material(3,0.48,0.23,0.44,Vector2(1.6,1.6))
+	enamel.set_shader_parameter("brushed",0.72)
+	enamel.set_shader_parameter("normal_strength",0.29)
+	paint.bake(bay,"PaintedEquipment",enamel)
 	dark.bake(bay,"DarkRecesses",Batch.paint(0.91,0.05))
 	chrome.bake(bay,"MachinedHardware",Batch.paint(0.42,0.55))
 	rubber.smooth_normals(0.79)
@@ -65,20 +72,23 @@ func build(parent: Node3D) -> void:
 	var emissive := Batch.paint()
 	emissive.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	lights.bake(bay,"TubeDiffusers",emissive,false)
+	var paper := StandardMaterial3D.new()
+	paper.albedo_texture = preload("../art/garage/workshop_prints.png")
+	paper.roughness = 0.72
+	paper.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	prints.bake(bay,"NarekPrints",paper,false)
+	return material
 
-func _label(text: String, pos: Vector3, px: int, color: Color, scale_m := 0.005) -> void:
-	var label := Label3D.new()
-	label.text = text
-	label.position = pos
-	label.font_size = px
-	label.pixel_size = scale_m
-	label.outline_size = 0
-	label.modulate = color
-	label.double_sided = false
-	bay.add_child(label)
-
-func _dot(m: RefCounted, pos: Vector3, r: float, color: Color) -> void:
-	m.face(pos+Vector3(-r,-r,0),pos+Vector3(r,-r,0),pos+Vector3(r,r,0),pos+Vector3(-r,r,0),color)
+# One opaque atlas for artwork on metal and paper. Source rectangles are
+# inset by two texels to keep adjacent designs out of the filtered edges.
+func _print_at(p: Vector3, width: float, rect: Rect2, roll := 0.0) -> void:
+	var basis := Basis(Vector3.BACK,roll)
+	var x := basis.x*width*0.5
+	var y := basis.y*width*rect.size.y/rect.size.x*0.5
+	prints.face(p-x-y,p+x-y,p+x+y,p-x+y,Color.WHITE)
+	var lo := (rect.position+Vector2(2,2))/1024.0
+	var hi := (rect.end-Vector2(2,2))/1024.0
+	prints.uvs.append_array([Vector2(lo.x,hi.y),hi,Vector2(hi.x,lo.y),lo])
 
 func _bolts(x0: float, x1: float, y: float, z: float, count: int) -> void:
 	for i in count:
@@ -122,9 +132,9 @@ func _shell() -> void:
 		dark.box(Vector3(mid,3.42,-5.278),Vector3(3.38,0.93,0.035),BLACK)
 		for i in 5:
 			var x := mid-1.32+i*0.66
-			paint.box(Vector3(x,3.42,-5.237),Vector3(0.615,0.83,0.035),Color("4d676f") if i%2==0 else Color("415960"))
+			lights.box(Vector3(x,3.42,-5.237),Vector3(0.615,0.83,0.035),Color("9dc7dc") if i%2==0 else Color("a8d0e1"))
 			# A softened upper reflection and lower dark transom.
-			lights.box(Vector3(x,3.63,-5.209),Vector3(0.58,0.055,0.013),Color("8b9c97"))
+			lights.box(Vector3(x,3.63,-5.209),Vector3(0.58,0.055,0.013),Color("d5edf4"))
 			metal.box(Vector3(x,3.29,-5.181),Vector3(0.66,0.032,0.04),CHARCOAL)
 		for dx in [-1.67,-1.0,-0.33,0.33,1.0,1.67]:
 			metal.box(Vector3(mid+dx,3.42,-5.154),Vector3(0.055,0.96,0.09),STEEL)
@@ -146,7 +156,7 @@ func _shell() -> void:
 			for x in [1.88,5.72]:
 				var p := Vector3(side*x,4.19,z)
 				metal.box(p+Vector3.UP*0.045,Vector3(3.0,0.12,0.27),CHARCOAL)
-				lights.box(p-Vector3.UP*0.04,Vector3(2.8,0.06,0.19),Color("eef1e5"))
+				lights.box(p-Vector3.UP*0.04,Vector3(2.8,0.06,0.19),Color("ffe9c1"))
 				for dx in [-1.29,1.29]:
 					metal.beam(p+Vector3(dx,0.11,0),p+Vector3(dx,0.35,0),0.025,0.025,STEEL)
 
@@ -175,16 +185,14 @@ func _shutter() -> void:
 		metal.box(p+Vector3(x,0.42,0.083),Vector3(0.24,0.045,0.045),CHROME)
 		metal.box(p+Vector3(x-0.10,0.42,0.05),Vector3(0.04,0.06,0.07),CHROME)
 		metal.box(p+Vector3(x+0.10,0.42,0.05),Vector3(0.04,0.06,0.07),CHROME)
-	# Original shop branding on a restrained metal plaque hung from rails.
-	var sign := Vector3(0,1.98,-4.80)
-	metal.box(sign,Vector3(3.04,0.67,0.08),CHARCOAL)
-	metal.box(sign+Vector3(0,0,0.049),Vector3(2.98,0.59,0.018),Color("3b4040"))
-	_bolts(-1.38,1.38,sign.y-0.24,sign.z+0.071,4)
-	_label("N A R E K",sign+Vector3(0,0.065,0.072),64,Color("f2eee0"),0.005)
-	_label("M O T O R   W O R K S",sign+Vector3(0,-0.16,0.073),21,Color("c2a56c"),0.005)
-	for s in [-1.0,1.0]:
-		for i in 3:
-			paint.box(sign+Vector3(s*(1.12+i*0.092),0.05,0.075),Vector3(0.047,0.255,0.017),GOLD,Basis(Vector3.BACK,-0.29))
+	# Enamel plate on the roll-up door. Shallow rails hold it off the slats.
+	var sign := Vector3(0,2.25,-4.86)
+	for x in [-1.41,1.41]:
+		metal.box(sign+Vector3(x,0,-0.09),Vector3(0.065,1.15,0.10),CHARCOAL)
+	metal.box(sign,Vector3(3.52,1.24,0.09),CHARCOAL)
+	_print_at(sign+Vector3.BACK*0.048,3.46,Rect2(0,0,1024,352))
+	for y in [-0.54,0.54]:
+		_bolts(-1.66,1.66,sign.y+y,sign.z+0.052,2)
 	# Door control and steel conduit, realistic rather than yellow wall stripes.
 	metal.box(Vector3(3.17,1.31,-4.72),Vector3(0.29,0.44,0.18),CHARCOAL)
 	for i in 3:
@@ -212,21 +220,31 @@ func _mount_props() -> void:
 			part.material_override = tyre
 		else:
 			var nonmetal := "cardboard" in title or "carton" in title or "phenolic" in title or "paper" in title or "tape" in title or "hdpe" in title
-			var wear := 0.43 if "machined" in title else 0.59
+			var wear := 0.26 if "machined" in title else 0.64
 			if "rubber" in title: wear = 0.24
 			if "paper" in title or "tape" in title: wear = 0.24
 			# Smooth stamped / forged parts must not inherit the floor's
 			# embossed diamond-plate pattern. Use the finer photographic
 			# surface variation for patina, with restrained micro-normal.
 			var mapped := _texture_material(0 if nonmetal else 3,material.roughness,material.metallic,wear,Vector2(2.2,2.2))
-			mapped.set_shader_parameter("normal_strength",0.13 if nonmetal else 0.19)
+			mapped.set_shader_parameter("normal_strength",0.23 if nonmetal else 0.31)
+			mapped.set_shader_parameter("brushed",0.18 if nonmetal else 0.82)
+			mapped.set_shader_parameter("baked_visibility",true)
 			mapped.set_shader_parameter("material_tint",material.albedo_color)
 			part.material_override = mapped
-	# Workshop task lighting, original safety equipment and subtle wall stencil.
-	lights.box(Vector3(-4.73,2.23,-4.53),Vector3(2.68,0.035,0.085),Color("f4e1b8"))
-	_label("SERVICE / TOOLS",Vector3(-4.73,2.46,-4.337),18,Color("9bada9"),0.004)
-	_label("TYRES / PARTS",Vector3(4.83,2.30,-3.808),19,IVORY,0.004)
-	_label("BAY  04",Vector3(7.40,2.18,-5.193),41,Color("a69a79"),0.0038)
+	# Under-cabinet task lamp, memories of two runs, salvaged plates and
+	# a January calendar clipped over the right-hand shelf edge.
+	lights.box(Vector3(-4.73,2.23,-4.53),Vector3(2.68,0.035,0.085),Color("ffe1a9"))
+	_print_at(Vector3(-4.75,2.495,-4.346),0.68,Rect2(648,360,376,108),0.022)
+	_print_at(Vector3(-4.18,2.494,-4.345),0.36,Rect2(0,360,312,224),-0.084)
+	_print_at(Vector3(-3.78,2.475,-4.344),0.33,Rect2(320,360,312,224),0.061)
+	for x in [-4.18,-3.78]:
+		paint.box(Vector3(x,2.604,-4.335),Vector3(0.115,0.036,0.007),Color("b1a27b"),Basis(Vector3.BACK,0.15))
+	_print_at(Vector3(4.13,1.99,-3.777),0.52,Rect2(0,592,304,432),-0.045)
+	metal.box(Vector3(4.14,2.33,-3.766),Vector3(0.13,0.068,0.03),STEEL)
+	_print_at(Vector3(5.31,2.29,-3.798),0.69,Rect2(648,476,376,108),-0.037)
+	_print_at(Vector3(7.72,1.85,-5.31),1.23,Rect2(320,592,348,432),0.014)
+	_print_at(Vector3(-7.88,1.86,-5.31),1.19,Rect2(676,592,348,432),-0.03)
 	var extinguisher := Vector3(6.62,0.91,-4.88)
 	paint.cylinder(extinguisher,Vector3.UP,0.50,0.11,0.11,RED,18)
 	paint.cylinder(extinguisher+Vector3.UP*0.283,Vector3.UP,0.07,0.11,0.063,RED,18)

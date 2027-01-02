@@ -3,7 +3,8 @@ Run: blender -b -t 2 --python qa/workshop_props.py
 Exports a static, material-batched GLB. No borrowed game models."""
 import bpy
 from mathutils import Vector
-from math import sin, cos, pi, tau
+from mathutils.bvhtree import BVHTree
+from math import sin, cos, pi, tau, sqrt
 from pathlib import Path
 import random
 ROOT=Path(__file__).resolve().parent.parent
@@ -98,7 +99,7 @@ def wrench(x,y,l,angle=0):
     ring('Forged ring wrench',(*a,z),(0,0,1),l*.125,l*.070,.025,machined,24)
     coords=[(-.044*l,-.06*l),(-.065*l,-.31*l),(-.043*l,-.72*l),(-.12*l,-.82*l),(-.127*l,-.95*l),(-.065*l,-l),(-.044*l,-.92*l),(-.043*l,-.85*l),(.043*l,-.85*l),(.044*l,-.92*l),(.065*l,-l),(.127*l,-.95*l),(.12*l,-.82*l),(.043*l,-.72*l),(.065*l,-.31*l),(.044*l,-.06*l)]
     poly('Forged shaft and open end',[tr(a,b) for a,b in coords],z,.026,machined,.003)
-    beam('Sunk wrench grip',p(0,-.24*l),p(0,-.66*l),.045*l,.006,steel,.002)
+    beam('Recess in wrench grip',(*tr(0,-.24*l),z+.013),(*tr(0,-.66*l),z+.013),.041*l,.003,steel,.001)
     rod('Peg hook',(x,y+.055,z-.055),(x,y,z+.033),.009,black,8)
 def screwdriver(x,y,z,length,handle):
     cyl('Screwdriver shaft',(x,y-length*.34,z),(0,1,0),.01,length*.68,machined,12,b=.0005)
@@ -117,25 +118,34 @@ for side in [-1,1]:
   levels=[.28,.44,.59,.73,.85] if side<0 else [.31,.53,.69,.84]
   heights=[.13,.13,.13,.11,.10] if side<0 else [.18,.20,.11,.11]
   for j,(yy,h) in enumerate(zip(levels,heights)):
-    box('Recessed folded drawer',(x,yy,bz+.425),(1.39,h,.080),red,.013)
-    box('Brushed handle extrusion',(x,yy+h*.27,bz+.485),(1.16,.035,.045),machined,.008)
-    for dx in [-.52,.52]:box('Handle end cap',(x+dx,yy+h*.27,bz+.489),(.055,.039,.055),black,.005)
-    if j==0:box('Drawer ID tag',(x+.45,yy-.025,bz+.469),(.12,.026,.008),ivory,.002)
+    opened = side<0 and j==4
+    face = bz+(.31 if opened else 0)
+    if opened:
+        # A dark liner, two low sides and the ends of a socket set inside.
+        box('Drawer liner',(x,yy-.042,bz+.565),(1.36,.015,.335),black,.003)
+        for dx in [-.67,.67]:
+            box('Slide rail',(x+dx,yy,bz+.565),(.018,.09,.33),steel,.003)
+        for i in range(6):
+            cyl('Bit socket',(x-.47+i*.102,yy,bz+.619),(0,1,0),.031,.075,machined,10)
+    box('Recessed folded drawer',(x,yy,face+.425),(1.39,h,.080),red,.013)
+    box('Brushed handle extrusion',(x,yy+h*.27,face+.485),(1.16,.035,.045),machined,.008)
+    for dx in [-.52,.52]:box('Handle end cap',(x+dx,yy+h*.27,face+.489),(.055,.039,.055),black,.005)
+    if j==0:box('Drawer ID tag',(x+.45,yy-.025,face+.469),(.12,.026,.008),ivory,.002)
 box('Rolled bench lip',(bx,.995,bz),(3.01,.083,.97),steel,.015)
 box('Phenolic bench counter',(bx,1.047,bz), (3.04,.047,.99),wood,.008)
 # Pegboard folded edges and actual inset perforation dark riveted grids.
 box('Perforated panel',(bx,1.67,-4.793),(2.91,1.10,.065),steel,.012)
 for y in [1.12,2.22]:box('Panel rolled channel',(bx,y,-4.75),(2.98,.04,.072),black,.006)
 for x in [bx-1.47,bx+1.47]:box('Panel rolled edge',(x,1.67,-4.75),(.045,1.13,.072),black,.006)
-# Omit costly individual circles: shallow octagonal dark holes cut visibly into face.
-# Populate only visible area with original geometry; each hole is a flat octagon.
+# Omit costly individual circles: shallow hexagonal dark holes cut visibly into face.
+# Populate only visible area with original geometry; each hole is a flat hexagon.
 verts=[];faces=[]
 for i in range(32):
  for j in range(11):
     x=bx-1.34+i*.086;y=1.22+j*.086;k=len(verts)
-    verts.extend(point((x+.009*cos(tau*n/6),y+.009*sin(tau*n/6),-4.756)) for n in range(8));faces.append(tuple(range(k,k+8)))
+    verts.extend(point((x+.009*cos(tau*n/6),y+.009*sin(tau*n/6),-4.756)) for n in range(6));faces.append(tuple(range(k,k+6)))
 mesh=bpy.data.meshes.new('Peg perforations');mesh.from_pydata(verts,[],faces);mesh.update();obj=bpy.data.objects.new('Peg perforations',mesh);scene.collection.objects.link(obj);own(obj,black,'Peg perforations')
-for x,y,l,a in [(bx-1.12,2.04,.45,-.17),(bx-.87,1.99,.35,.09),(bx-.64,2.04,.52,.045),(bx-.38,1.92,.31,-.08),(bx-.13,2.02,.49,.22)]:wrench(x,y,l,a)
+for x,y,l,a in [(bx-1.12,2.04,.45,-.28),(bx-.87,1.99,.35,.28),(bx-.64,2.04,.52,.06),(bx-.38,1.92,.31,-.26),(bx-.13,2.02,.49,.32)]:wrench(x,y,l,a)
 # Ratchet, extensions, combination pliers, striking tools instead of repeated identical wrenches.
 rod('Ratchet knurled body',(bx+.24,1.53,-4.638),(bx+.29,1.96,-4.638),.019,machined,16)
 cyl('Ratchet pear head',(bx+.29,1.99,-4.635),(0,0,1),.055,.045,machined,24)
@@ -262,14 +272,14 @@ for y in [.20,1.24,2.32,2.94]:
  for xx in [-1.21,1.21]:bolt((rx+xx,y,rz+.491),(0,0,1),.021)
 # True pneumatic casing: real curved bead, shoulder profile, seamless smooth shading.
 # UV corresponds to the repository-authored KX81 touring casing textures.
-def tyre(p,axis,r,w):
+def tyre(p,axis,r,w,segments=36):
  prof=[(-.48,.64*r,.02),(-.50,.71*r,.05),(-.49,.82*r,.10),(-.43,.92*r,.17),(-.31,.986*r,.25),(-.17,r,.37),(0,r,.50),(.17,r,.63),(.31,.986*r,.75),(.43,.92*r,.83),(.49,.82*r,.90),(.50,.71*r,.95),(.48,.64*r,.98),(.37,.62*r,.98),(-.37,.62*r,.02)]
- return lathe('Smooth hollow radial tyre',p,axis,prof,w,tyres,36,True)
+ return lathe('Smooth hollow radial tyre',p,axis,prof,w,tyres,segments,True)
 for row,items in enumerate([[( -1.07,.37,.25,0.08),(-.66,.37,.24,-.06),(-.29,.40,.28,.07),(.14,.35,.24,-.09),(.55,.39,.28,.04),(.99,.36,.24,.17)],
 [( -1.11,.34,.24,.07),(-.70,.39,.26,.13),(-.27,.40,.27,-.03),(.21,.36,.24,.08),(.69,.37,.28,-.12), (1.05,.34,.23,.22)]]):
- for i,(dx,r,w,a) in enumerate(items):tyre((rx+dx,.238+row*1.04+r,rz+(.035*sin(i*2))), (cos(a),.04*sin(i),sin(a)),r,w)
+ for i,(dx,r,w,a) in enumerate(items):tyre((rx+dx,.238+row*1.04+r,rz+(.035*sin(i*2))), (cos(a),.04*sin(i),sin(a)),r,w,24)
 # Loose spares lean at contrasting angles, one mounted wheel with shallow steel centre.
-tyre((6.62,.42,-4.29),(.19,.14,.97),.415,.245)
+tyre((3.77,.125,-2.24),(0,1,0),.415,.245)
 tyre((7.15,.37,-4.55),(-.28,.11,.95),.365,.218)
 ring('Spare steel wheel rim',(7.15,.37,-4.55),(-.28,.11,.95),.244,.105,.15,steel,36)
 cyl('Spare centre',(7.15,.37,-4.55),(-.28,.11,.95),.115,.09,steel,24)
@@ -284,6 +294,65 @@ for dx,w,h,d in [(-.86,.59,.34,.65),(-.18,.64,.47,.66),(.62,.72,.28,.59),(1.07,.
  box('Tape folded over front',(x,y+h*.36,z+d*.5+.003),(.055,h*.25,.009),tape,.002)
  box('Shipping label',(x+w*.22,y-.02,z+d*.5+.009),(w*.30,.105,.006),ivory,.001)
  for k in range(4):box('Printed barcode line',(x+w*.22-.046+k*.028,y-.018,z+d*.5+.013),(.008,.060,.004),black,.0004)
+# A curled cloth with the free end hanging off the front of the counter,
+# enamel mug with a rolled rim, and a small tea stain below the lip.
+mx=-3.68
+lathe('Enamel mug',(mx,1.143,-4.12),(0,1,0),
+      [(-.5,.001,0),(-.5,.054,0),(-.44,.065,0),(.48,.067,0),
+       (.5,.062,0),(-.40,.059,0),(-.43,.001,0)],.144,ivory,24)
+ring('Enamel rim',(mx,1.215,-4.12),(0,1,0),.069,.062,.009,green,24)
+cyl('Tea',(mx,1.19,-4.12),(0,1,0),.061,.002,wood,20,b=0)
+def hose(label,points,r,m,sides):
+    # Sweep connected rings along the polyline, using a parallel-transport frame.
+    path=list(map(Vector,points))
+    verts=[];faces=[]
+    a=Vector((0,1,0))
+    for j,p in enumerate(path):
+        tangent=(path[min(j+1,len(path)-1)]-path[max(j-1,0)]).normalized()
+        if abs(tangent.dot(a))>.999: a=Vector((1,0,0))
+        b=tangent.cross(a).normalized();a=b.cross(tangent)
+        for i in range(sides):
+            angle=tau*i/sides
+            verts.append(point(p+r*(a*cos(angle)+b*sin(angle))))
+            if j:
+                k=(j-1)*sides+i;h=(j-1)*sides+(i+1)%sides
+                faces.append((k,h,h+sides,k+sides))
+    mesh=bpy.data.meshes.new(label);mesh.from_pydata(verts,[],faces);mesh.update()
+    o=bpy.data.objects.new(label,mesh);scene.collection.objects.link(o);own(o,m,label)
+    for f in mesh.polygons:f.use_smooth=True
+hose('Mug handle',[(mx+.055+.055*sin(pi*i/12),1.141+.045*cos(pi*i/12),-4.12) for i in range(13)],.010,ivory,8)
+verts=[];faces=[]
+for j in range(19):
+    for i in range(13):
+        u=i/12;v=j/18
+        ripple=.008*sin(17*u+3*v)+.004*sin(37*u-4*v)+.014
+        x=-5.36+.421*u+.102*v+.007*sin(v*10)
+        z=-4.26+.56*v+.026*sin(u*6)
+        fold=max(0,z+3.91)
+        y=1.071+ripple-fold
+        if fold>0:y-=.012*sin(8*u)
+        verts.append(point((x,y,min(z,-3.884)+ripple*min(fold*24,1))))
+        if i and j:
+            k=len(verts)-1;faces.append((k-14,k-1,k,k-13))
+mesh=bpy.data.meshes.new('Shop rag');mesh.from_pydata(verts,[],faces);mesh.update()
+o=bpy.data.objects.new('Shop rag',mesh);scene.collection.objects.link(o);own(o,green,'Shop rag')
+for f in mesh.polygons:f.use_smooth=True
+# From under the bench, around the jack to a floor socket outside the car sweep.
+guide=[(-5.3,-3.87),(-5.21,-3.14),(-4.71,-2.88),(-4.42,-2.20),(-3.6,-1.84),
+       (-2.91,-1.99),(-2.68,-1.59),(-3.03,-1.37),(-3.35,-1.64),(-2.97,-1.95),
+       (-2.43,-1.95),(-2.13,-2.32),(-2.01,-2.59)]
+path=[]
+for k in range(len(guide)-1):
+    a,b,c,d=[Vector(guide[max(0,min(len(guide)-1,j))]) for j in (k-1,k,k+1,k+2)]
+    for i in range(6):
+        t=i/6
+        x,z=.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*(b-c)+d-a)*t**3)
+        height=.016+max(0,min(1,(-3.10-z)*10))*.027+.031*max(0,1-abs(k+t-9.2)*1.7)
+        path.append((x,height,z))
+hose('Trailing extension cable',path,.014,yellow,7)
+box('Extension socket',(-2.01,.04,-2.65),(.115,.079,.267),black,.014,-.24)
+for dz in [-.061,.061]:
+    cyl('Socket recess',(-2.01+dz*.24,.081,-2.65+dz),(0,1,0),.037,.005,steel,12,b=0)
 # Batch by material to keep draw calls bounded regardless of object count.
 triangles=0
 for material,objects in groups.items():
@@ -297,5 +366,33 @@ for material,objects in groups.items():
  obj.data.calc_loop_triangles();triangles+=len(obj.data.loop_triangles)
  print('PROP_BATCH',obj.name,len(obj.data.loop_triangles))
 print('PROP_BUDGET',len(groups),triangles)
+# Short-range hemispherical ambient visibility, stored per vertex. Joined meshes
+# now share world coordinates, so each ray also sees neighbouring objects.
+verts=[];faces=[]
+for o in scene.objects:
+    offset=len(verts)
+    verts.extend(v.co.copy() for v in o.data.vertices)
+    faces.extend(tuple(offset+i for i in tri.vertices) for tri in o.data.loop_triangles)
+tree=BVHTree.FromPolygons(verts,faces,all_triangles=True)
+samples=20
+for o in scene.objects:
+    if o.data.materials[0]==tyres:continue  # Uses the existing textured tyre shader.
+    colors=o.data.color_attributes.new(name='Visibility',type='BYTE_COLOR',domain='POINT')
+    for v in o.data.vertices:
+        n=v.normal
+        u=n.orthogonal().normalized();w=n.cross(u)
+        origin=v.co+n*.003
+        dim=0
+        phase=rng.random()*tau
+        for i in range(samples):
+            a=phase+i*2.399963
+            t=(i+.5)/samples
+            direction=n*sqrt(t)+(u*cos(a)+w*sin(a))*sqrt(1-t)
+            dist=tree.ray_cast(origin,direction,.42)[3]
+            if dist is not None:dim+=(1-dist/.42)
+        light=1-.62*dim/samples
+        colors.data[v.index].color=(light,light,light,1)
+    o.data.color_attributes.active_color=colors
+
 OUT.mkdir(exist_ok=True)
-bpy.ops.export_scene.gltf(filepath=str(OUT/'Narek-Workshop-Props.glb'),export_format='GLB',export_animations=False,export_yup=True,export_normals=True,export_texcoords=True)
+bpy.ops.export_scene.gltf(filepath=str(OUT/'Narek-Workshop-Props.glb'),export_format='GLB',export_animations=False,export_yup=True,export_normals=True,export_vertex_color='ACTIVE',export_texcoords=True)

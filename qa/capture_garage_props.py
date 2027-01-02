@@ -8,7 +8,7 @@ import sys
 import time
 
 OUT = Path("build/garage-props")
-EXPECTED = {name:(2048,921) for name in ("home-wide","tool-detail","rack-detail","lift-detail")}
+EXPECTED = {name:(2048,921) for name in ("home-wide","rear-wide","front-wide","floor-detail","jack-detail","tool-detail","rack-detail","lift-detail")}
 EXPECTED["home-mobile"]=(960,540)
 
 def validate():
@@ -16,6 +16,8 @@ def validate():
     if "GARAGE_PROPS_OK" not in text.splitlines() or any(x in text for x in
             ("SCRIPT ERROR", "SHADER ERROR", "GARAGE_PROPS_FAIL", "ERROR:")):
         raise RuntimeError("Workshop capture failed")
+    if "Vulkan" not in text or "Forward Mobile" not in text:
+        raise RuntimeError("Wrong renderer for workshop comparison")
     images = set()
     for name, size in EXPECTED.items():
         data = (OUT/(name+".png")).read_bytes()
@@ -31,10 +33,10 @@ def main():
             "--audio-driver","Dummy","--display-driver","x11",
             "--rendering-driver","vulkan","--rendering-method","mobile",
             "--resolution","2048x921","--path","project","--script","../qa/garage_props_view.gd"]
-    if "--baseline" in sys.argv: args += ["--","--baseline"]
+    args += ["--"] + [flag for flag in ("--baseline","--motion") if flag in sys.argv]
     with (OUT/"capture.log").open("w") as out:
         proc = subprocess.Popen(args,start_new_session=True,stdout=out,stderr=subprocess.STDOUT)
-        deadline = time.monotonic()+300
+        deadline = time.monotonic()+600
         try:
             while proc.poll() is None:
                 if time.monotonic()>deadline:
