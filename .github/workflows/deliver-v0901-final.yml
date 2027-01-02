@@ -1,0 +1,77 @@
+name: Publish approved Game of Narek 0.9.0.1
+on:
+  push:
+    branches: [delivery/v0901-final]
+    paths: ['.github/workflows/deliver-v0901-final.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: deliver-v0901-final
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: count-rzy/Game-of-Narek
+      TARGET: 5965f59400a141381509f533926b2e69b398812b
+      TAG: v0.9.0.1
+      RUN: '53287129604'
+      ARTIFACT: '18461552517'
+    steps:
+      - name: Validate the approved main commit and tested Android artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/$RUN --jq .head_sha)" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/actions/runs/$RUN --jq .conclusion)" = success
+          test "$(gh api repos/$GH_REPO/actions/artifacts/$ARTIFACT --jq .workflow_run.head_sha)" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/actions/artifacts/$ARTIFACT --jq .digest)" = "sha256:620d741da81f67bd8ee06dd5d9f6e3b1550a17f93fc82f894d8467c61f7fccda"
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v0.9.0 --jq .object.sha)" = "dad6a104b86d6e1a53c83fc52d8b85ec9bd1409e"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo 'Release exists; stopping without replacing assets.'; exit 1; fi
+          if gh api repos/$GH_REPO/git/ref/tags/$TAG >/dev/null 2>&1; then echo 'Tag exists; stopping.'; exit 1; fi
+          gh api repos/$GH_REPO/actions/artifacts/$ARTIFACT/zip > Game-of-Narek-0.9.0.1.zip
+          echo "620d741da81f67bd8ee06dd5d9f6e3b1550a17f93fc82f894d8467c61f7fccda  Game-of-Narek-0.9.0.1.zip" | sha256sum -c -
+          unzip -t Game-of-Narek-0.9.0.1.zip
+          unzip -j Game-of-Narek-0.9.0.1.zip Game-of-Narek.apk SHA256SUMS
+          sha256sum -c SHA256SUMS
+          echo "c76756ddb974350834749494b9e4b41b17f8b4d482623abd4efa2d82b1f9b4ab  Game-of-Narek.apk" | sha256sum -c -
+      - name: Create draft and attach exact tested artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'EOF'
+          ## Narek Motorworks — 0.9.0.1
+
+          - Гараж полностью переработан: оборудование мастерской из Blender, сочетание холодного дневного света и тёплых ламп, контактные тени, отражения на лаке, потёртые материалы и следы на полу, собственные плакаты и личные детали Нарека.
+          - Новый фирменный HUD Motorworks: цельная композиция, оригинальные пиктограммы, компактная телеметрия из физической модели, удобная примерка и управление камерой.
+          - Новый звуковой банк на основе реальных записей (CC0): двигатель, нагрузка и переключения, дорожное покрытие, гравий, выраженный занос, удары и звук гаража. Исправлена граница циклического PCM-воспроизведения.
+          - KX-81, колёса, подвеска, погода, управление, экономика и все три бесконечные трассы сохранены.
+          - 20 наборов автоматических проверок, восемь реальных кадров Mobile Vulkan, Android upgrade поверх 0.9.0 с сохранением покупок и тюнинга. [CI](https://github.com/count-rzy/Game-of-Narek/actions/runs/53287129604).
+
+          **Производительность:** владелец подтверждал стабильные 60 FPS на POCO X6 Pro для предыдущих версий и 0.9.0 Weather Preview. Физический FPS-тест этой новой сборки ещё предстоит; автоматические проверки пройдены.
+
+          Android: версия 0.9.0.1, versionCode 15, ARM64 и x86_64, прежние package ID и подпись. Устанавливайте поверх 0.9.0 без удаления приложения. Доступны APK, ZIP и SHA256SUMS.
+
+          Далее: 0.9.1 — Open City & Architecture.
+
+          Авторы: Suren Ayvazyan (count-rzy), Narek Ayvazyan. MIT License.
+          EOF
+          gh release create "$TAG" --target "$TARGET" --title "0.9.0.1 — Narek Motorworks" --draft --latest=false --notes-file notes.md Game-of-Narek.apk Game-of-Narek-0.9.0.1.zip SHA256SUMS
+          gh release view "$TAG" --json tagName,isDraft,isPrerelease,targetCommitish,assets > draft.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('draft.json'))
+          assert d['tagName'] == 'v0.9.0.1'
+          assert d['isDraft'] and not d['isPrerelease']
+          assert d['targetCommitish'] == '5965f59400a141381509f533926b2e69b398812b'
+          assets = {x['name']: x['size'] for x in d['assets']}
+          assert assets == {'Game-of-Narek.apk':83694314, 'Game-of-Narek-0.9.0.1.zip':83217619, 'SHA256SUMS':84}, assets
+          PY
+          gh release edit "$TAG" --draft=false --latest=true
+          gh api repos/$GH_REPO/releases/tags/$TAG --jq '{tag_name,prerelease,draft,target_commitish,assets:[.assets[]|{name,size,digest,browser_download_url}]}'
+          test "$(gh api repos/$GH_REPO/git/ref/tags/$TAG --jq .object.sha)" = "$TARGET"
+          test "$(gh api repos/$GH_REPO/git/ref/heads/main --jq .object.sha)" = "$TARGET"
