@@ -3,6 +3,7 @@ render_mode cull_disabled;
 #include "../world/pbr.gdshaderinc"
 
 uniform int surface_kind = 3;
+uniform vec4 material_tint : source_color = vec4(1.0);
 uniform vec2 material_scale = vec2(0.62, 0.62);
 uniform float material_rough = 0.7;
 uniform float material_metal = 0.0;
@@ -29,7 +30,7 @@ void fragment() {
 	float stain = smoothstep(0.31,0.65,broad);
 	// Worn painted steel / real concrete from the existing licensed atlas.
 	// Small irregularities, restrained colour shifts and dark floor junctions.
-	ALBEDO = COLOR.rgb * mix(1.0,0.58 + 0.84 * grain,weathering);
+	ALBEDO = COLOR.rgb * material_tint.rgb * mix(1.0,0.58 + 0.84 * grain,weathering);
 	ALBEDO *= mix(1.0,0.79+0.31*stain,weathering);
 	ALBEDO *= 1.0-low*0.20;
 	ROUGHNESS = clamp(mix(material_rough,pbr.b,weathering*0.55),0.25,0.98);

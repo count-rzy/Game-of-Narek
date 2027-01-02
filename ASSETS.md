@@ -141,3 +141,6 @@ Capture at both mobile view sizes with
 `python3 qa/capture_garage.py` (software Vulkan, Xvfb, Godot 4.8).
 The preview workflow captures the exact 0.9.0 baseline with the same
 camera, profile and user actions.
+
+### Workshop equipment — original Blender models
+`project/art/garage/Narek-Workshop-Props.glb` is authored for this game by the reproducible Blender 4.3 script `qa/workshop_props.py`, in metres, from custom bevelled extrusions, turned profiles, folded steel, machined tools and assembly details. No third-party geometry or GTA assets. Material-batched static mesh, no collision or gameplay changes. Existing licensed Poly Haven material atlas supplies wear/normal/roughness; the existing original KX81 touring tyre color/normal maps supply the real UV-mapped casing grooves. To edit or regenerate: `blender -b -t 2 --python qa/workshop_props.py`. To inspect/edit the complete model before export, run the script from Blender's Scripting workspace.

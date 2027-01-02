@@ -50,7 +50,7 @@ func mesh_budget() -> void:
 	if workshop==null: return
 	var batches := 0
 	var triangles := 0
-	for child in workshop.get_children():
+	for child in workshop.find_children("*", "MeshInstance3D", true, false):
 		if child is MeshInstance3D:
 			batches += 1
 			var mesh: Mesh = child.mesh
@@ -60,7 +60,7 @@ func mesh_budget() -> void:
 				var ids = arrays[Mesh.ARRAY_INDEX]
 				var verts = arrays[Mesh.ARRAY_VERTEX]
 				triangles += ids.size()/3 if ids!=null and not ids.is_empty() else verts.size()/3
-	check(batches<=9,"material batch budget")
+	check(batches<=23,"material batch budget")
 	check(triangles>6000 and triangles<60000,"triangle budget")
 	print("GARAGE_MESH_BUDGET ",batches," batches ",triangles," triangles")
 
