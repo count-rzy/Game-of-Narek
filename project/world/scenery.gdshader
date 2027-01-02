@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+uniform float dampness = 0.0;
 #include "shape.gdshaderinc"
 #include "pbr.gdshaderinc"
 uniform sampler2D aggregate : source_color, filter_linear_mipmap, repeat_enable;
@@ -89,5 +90,10 @@ void fragment() {
 			ALBEDO*=mix(0.78,1.09,stains)*(1.0-wet_base*0.55);
 			ROUGHNESS=clamp(ROUGHNESS+0.14*(1.0-stains),rough_min,0.97);
 		}
+		// Runoff leaves less of a film on walls. Don't dim lights or lane paint.
+		float film = dampness*(0.28+0.72*max(0.0,local_normal.y))*(0.60+0.4*stains);
+		ALBEDO *= 1.0-film*(kind==6 ? 0.08 : 0.30);
+		ROUGHNESS = mix(ROUGHNESS,0.24,film);
+		SPECULAR += 0.12*film;
 	}
 }

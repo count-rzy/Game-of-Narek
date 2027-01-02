@@ -5,6 +5,8 @@ uniform sampler2D aggregate : source_color, filter_linear_mipmap_anisotropic, re
 varying vec2 road_uv;
 uniform bool winter;
 uniform bool street;
+uniform float weather_wetness=0.0;
+uniform float weather_cloud=0.0;
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 uniform sampler2D road_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 void vertex(){
@@ -47,4 +49,24 @@ void fragment(){
 		ROUGHNESS = mix(0.77,0.37,wet);
 		SPECULAR = 0.36;
 	}
+	// Damp pores darken the aggregate first, then a variable water film
+	// smooths its surface. A cheap grazing sky approximation gives Alpine
+	// visible wet reflections without introducing screen reads / SSR.
+	if (weather_wetness>0.001) {
+		float noise=texture(noise_map,road_uv*vec2(0.095,0.05)+vec2(0.41,0.18)).r;
+		float broad=texture(noise_map,road_uv*vec2(0.22,0.11)).r;
+		float pool=smoothstep(0.33,0.75,0.62*noise+0.38*broad);
+		float film=clamp(weather_wetness*(0.48+0.56*pool),0.0,1.0);
+		if (winter) film*=0.36*(1.0-smoothstep(3.25,5.05,abs(road_uv.x)));
+		ALBEDO*=1.0-film*(winter?0.19:0.44);
+		ROUGHNESS=mix(ROUGHNESS,0.20+0.11*(1.0-pool),film);
+		SPECULAR=mix(SPECULAR,0.38,film);
+		vec3 sky_dir=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+		float facing=1.0-clamp(dot(VIEW,NORMAL),0.0,1.0);
+		float fresnel=pow(facing,3.1);
+		vec3 reflection=mix(vec3(0.18,0.23,0.30),vec3(0.115,0.15,0.19),weather_cloud);
+		reflection*=0.72+0.28*max(0.0,sky_dir.y);
+		EMISSION+=reflection*fresnel*film*(0.40+0.60*pool)*(winter?0.40:0.80);
+	}
+
 }

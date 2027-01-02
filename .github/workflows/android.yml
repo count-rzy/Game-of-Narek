@@ -1,7 +1,7 @@
 name: Android APK
 on:
   push:
-    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081]
+    branches: [main, stage-01, stage-02, stage-03, stage-04, stage-05, progression, feature/audio-v1, feature/pbr-v075, feature/realism-pass, feature/weather-01, feature/kx81-v081, preview/0.9.0]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +11,7 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,6 +34,7 @@ jobs:
       - name: Import and test touch steering, pause, braking and full run
         run: |
           set -euo pipefail
+          echo '10cf0ab83de6b243aac6951ad3772ed1132fed5ea66152281f2ccb38fcb86440  project/art/vehicles/Narek-KX81-v5.glb' | sha256sum -c -
           godot --headless --path project --import 2>&1 | tee build/import.log
           godot --headless --path project --script ../qa/drive_test.gd 2>&1 | tee build/test.log
           godot --headless --path project --script ../qa/routes_test.gd 2>&1 | tee build/routes.log
@@ -46,6 +47,10 @@ jobs:
           godot --headless --path project --script ../qa/scenic_test.gd 2>&1 | tee build/scenic.log
           godot --headless --path project --script ../qa/road_surface_test.gd 2>&1 | tee build/road-surface.log
           godot --headless --path project --script ../qa/suspension_test.gd 2>&1 | tee build/suspension.log
+          godot --headless --path project --script ../qa/weather_test.gd 2>&1 | tee build/weather.log
+          godot --headless --path project --script ../qa/weather_visual_test.gd 2>&1 | tee build/weather-visual.log
+          godot --headless --path project --script ../qa/handling_test.gd 2>&1 | tee build/handling.log
+          godot --headless --path project --script ../qa/vehicle_weather_test.gd 2>&1 | tee build/vehicle-weather.log
           grep -q DRIVE_TEST_OK build/test.log
           grep -q ROUTES_TEST_OK build/routes.log
           grep -q ECONOMY_COLLISIONS_OK build/test.log
@@ -58,7 +63,11 @@ jobs:
           grep -q SCENIC_TEST_OK build/scenic.log
           grep -q ROAD_SURFACE_TEST_OK build/road-surface.log
           grep -q SUSPENSION_TEST_OK build/suspension.log
-          if grep -qE 'SCRIPT ERROR:|^ERROR:' build/{import,test,routes,garage,audio,crash,pbr,hud,difficulty,scenic,road-surface,suspension}.log; then exit 1; fi
+          grep -q WEATHER_TEST_OK build/weather.log
+          grep -q WEATHER_VISUAL_TEST_OK build/weather-visual.log
+          grep -q HANDLING_TEST_OK build/handling.log
+          grep -q VEHICLE_WEATHER_TEST_OK build/vehicle-weather.log
+          if grep -qE 'SCRIPT ERROR:|SHADER ERROR:|^ERROR:' build/{import,test,routes,garage,audio,crash,pbr,hud,difficulty,scenic,road-surface,suspension,weather,weather-visual,handling,vehicle-weather}.log; then exit 1; fi
       - name: Export and verify debug APK
         env:
           DEBUG_STORE: ${{ secrets.NAREK_ANDROID_DEBUG_KEYSTORE }}
@@ -91,16 +100,16 @@ jobs:
           godot --headless --path project --export-debug Android ../build/Game-of-Narek.apk 2>&1 | tee build/export.log
           cd build
           sdk_tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
-          "$sdk_tools" verify --verbose --print-certs Game-of-Narek.apk
+          "$sdk_tools" verify --verbose --print-certs Game-of-Narek.apk | tee signer.log
           aapt2="$(dirname "$sdk_tools")/aapt2"
           "$aapt2" dump badging Game-of-Narek.apk > manifest.log
-          grep -F "package: name='com.countrzy.gameofnarek' versionCode='13' versionName='0.8.1'" manifest.log
+          grep -F "package: name='com.countrzy.gameofnarek' versionCode='14' versionName='0.9.0'" manifest.log
           unzip -Z1 Game-of-Narek.apk > contents.txt
           grep -q '^lib/arm64-v8a/libgodot_android.so' contents.txt
           grep -q '^lib/x86_64/libgodot_android.so' contents.txt
           sha256sum Game-of-Narek.apk > SHA256SUMS
           cat SHA256SUMS
-      - name: Export isolated crash visual-check APK (not distributed)
+      - name: Export isolated crash and weather visual-check APK (not distributed)
         run: |
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_17_X64"
@@ -109,15 +118,26 @@ jobs:
           mkdir -p "$qa_dir"
           tar -C project --exclude=.godot -cf - . | tar -C "$qa_dir" -xf -
           cp qa/crash_view.gd "$qa_dir/qa_crash_view.gd"
-          cat > "$qa_dir/qa_crash_view.tscn" <<'EOF'
+          cp qa/weather_view.gd "$qa_dir/qa_weather_view.gd"
+          cat > "$qa_dir/qa_visual.gd" <<'EOF'
+          extends "res://qa_crash_view.gd"
+
+          func _ready() -> void:
+              run_checks.call_deferred()
+
+          func run_checks() -> void:
+              await run()
+              add_child(load("res://qa_weather_view.gd").new())
+          EOF
+          cat > "$qa_dir/qa_visual.tscn" <<'EOF'
           [gd_scene format=3]
 
-          [ext_resource type="Script" path="res://qa_crash_view.gd" id="1_qa"]
+          [ext_resource type="Script" path="res://qa_visual.gd" id="1_qa"]
 
-          [node name="CrashVisualQA" type="Node"]
+          [node name="VisualQA" type="Node"]
           script = ExtResource("1_qa")
           EOF
-          sed -i 's|^run/main_scene=.*|run/main_scene="res://qa_crash_view.tscn"|' "$qa_dir/project.godot"
+          sed -i 's|^run/main_scene=.*|run/main_scene="res://qa_visual.tscn"|' "$qa_dir/project.godot"
           sed -i 's|^package/unique_name=.*|package/unique_name="com.countrzy.gameofnarek.qa"|' "$qa_dir/export_presets.cfg"
           godot --headless --path "$qa_dir" --import 2>&1 | tee build/qa-import.log
           godot --headless --path "$qa_dir" --export-debug Android "$PWD/build/Game-of-Narek-qa.apk" 2>&1 | tee build/qa-export.log
@@ -141,14 +161,20 @@ jobs:
           else
             echo "::notice::Previous artifact unavailable. Testing a clean installation."
           fi
-      - name: Fetch published v0.8.0 APK for upgrade verification
-        if: github.repository == 'count-rzy/Game-of-Narek' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release v0.8.1]')
+      - name: Verify published v0.8.1 APK and matching signing certificate
+        if: github.repository == 'count-rzy/Game-of-Narek' && github.ref == 'refs/heads/preview/0.9.0'
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/legacy"
-          curl -fsSL --retry 3 https://github.com/count-rzy/Game-of-Narek/releases/download/v0.8.0/Game-of-Narek.apk -o "$RUNNER_TEMP/legacy/Game-of-Narek.apk"
-          echo "d73c1eaca7ab640d88ec6c1ea731b4aa19e0a6dbf8d98ba54eaef8ad1b907e60  $RUNNER_TEMP/legacy/Game-of-Narek.apk" | sha256sum -c -
-          echo "PREVIOUS_APK=$RUNNER_TEMP/legacy/Game-of-Narek.apk" >> "$GITHUB_ENV"
+          previous="$RUNNER_TEMP/legacy/Game-of-Narek.apk"
+          curl -fsSL --retry 3 https://github.com/count-rzy/Game-of-Narek/releases/download/v0.8.1/Game-of-Narek.apk -o "$previous"
+          echo "22a1fd9864e1789d10ac6a7ad95fce554e01c8082c0225d4583b2d49e37b9f9a  $previous" | sha256sum -c -
+          sdk_tools="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$sdk_tools" verify --verbose --print-certs "$previous" | tee build/legacy-signer.log
+          grep '^Signer #1 certificate SHA-256 digest:' build/legacy-signer.log > build/legacy-cert.txt
+          grep '^Signer #1 certificate SHA-256 digest:' build/signer.log > build/preview-cert.txt
+          cmp build/legacy-cert.txt build/preview-cert.txt
+          echo "PREVIOUS_APK=$previous" >> "$GITHUB_ENV"
           echo "PREVIOUS_GARAGE=1" >> "$GITHUB_ENV"
       - name: Boot Android and exercise the garage, driving and saved equipment
         run: bash qa/android_smoke.sh
@@ -159,45 +185,58 @@ jobs:
           path: |
             build/*.log
             build/*.png
+            build/*.mp4
 
-  publish_v081:
-    # Only the explicitly approved release commit on main may publish this version.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[release v0.8.1]')
-    needs: apk
+  # Optional offline rendering, independent of the Android emulator checks.
+  weather-capture:
+    if: github.ref == 'refs/heads/preview/0.9.0'
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-      actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+    continue-on-error: true
+    timeout-minutes: 15
     steps:
-      - name: Publish the verified APK and checksum
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Godot 4.8 and software Vulkan
         run: |
           set -euo pipefail
-          test "$GH_REPO" = count-rzy/Game-of-Narek
-          mkdir release
-          gh run download "$GITHUB_RUN_ID" --name Game-of-Narek-Android --dir release
-          (cd release && sha256sum -c SHA256SUMS)
-          if gh release view v0.8.1 >/dev/null 2>&1; then
-            echo 'v0.8.1 already exists; refusing to replace a published release.'
-            exit 1
-          fi
-          cat > notes.md <<'EOF'
-          ## KX-81 — новая модель купе
-
-          - Утверждённая оригинальная модель KX-81 v5 с проработанными панелями кузова, оптикой, стеклом, дисками, выхлопом и диффузором.
-          - Три варианта света, три комплекта дисков и три обвеса. Колёса и шины независимы, суппорт поворачивается с колесом, но не вращается.
-          - Сохранены реставрация, ржавчина, полировка, покраска, повреждения, гаражный прогресс, подвеска, экономика и три трассы.
-
-          ## Установка
-
-          Установите **Game-of-Narek.apk** поверх v0.8.0 без удаления игры. Версия 0.8.1, versionCode 13; ARM64 и x86-64. Имя пакета и постоянный ключ не менялись. Контрольная сумма — **SHA256SUMS**.
-
-          ## Проверки и ограничения
-
-          11 Godot-регрессий (включая 81 сочетание косметики/реставрации, контакт шин и кузов), подпись APK, обновление с опубликованного v0.8.0 и Android-эмулятор. FPS на физическом POCO X6 Pro не измерен. Открытые карты и гонки остаются задачами будущих этапов 1.0.0.
-          EOF
-          gh release create v0.8.1 release/Game-of-Narek.apk release/SHA256SUMS \
-            --target "$GITHUB_SHA" --title "Game of Narek v0.8.1 — KX-81" --latest \
-            --notes-file notes.md
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth mesa-vulkan-drivers ffmpeg
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o editor.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  editor.zip" | sha256sum -c -
+          unzip -q editor.zip
+          install -m 755 Godot_v4.8-stable_linux.x86_64 godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Capture the Mobile renderer at 1600x900
+        run: |
+          set -euo pipefail
+          mkdir -p build/weather/frames
+          icd="$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' ! -name '*i686*' -print -quit)"
+          test -s "$icd"
+          export VK_DRIVER_FILES="$icd"
+          godot --headless --path project --import 2>&1 | tee build/weather/import.log
+          xvfb-run -a -s '-screen 0 1920x1080x24' godot --audio-driver Dummy --display-driver x11 \
+            --rendering-driver vulkan --rendering-method mobile --resolution 1600x900 \
+            --path project --script ../qa/weather_capture.gd 2>&1 | tee build/weather/capture.log
+          if grep -qE 'SCRIPT ERROR|SHADER ERROR|^ERROR:' build/weather/{import,capture}.log; then exit 1; fi
+          test "$(find build/weather -maxdepth 1 -name '*.png' -size +0c | wc -l)" -ge 3
+      - name: Encode frame sequences at 30 fps
+        run: |
+          set -euo pipefail
+          for scene in rain winter; do
+            clip="build/weather/$scene.mp4"
+            ffmpeg -v error -framerate 30 -i "build/weather/frames/$scene-%03d.jpg" \
+              -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart "$clip"
+            frames="$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$clip")"
+            test "$frames" -ge 60
+            echo "$scene: $frames frames at 30 fps, offline capture"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Weather-capture
+          path: |
+            build/weather/*.log
+            build/weather/*.png
+            build/weather/*.mp4

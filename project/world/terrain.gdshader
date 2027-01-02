@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+uniform float dampness = 0.0;
 #include "shape.gdshaderinc"
 #include "pbr.gdshaderinc"
 uniform sampler2D soil : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -104,6 +105,10 @@ void fragment() {
 		if (!street) ROUGHNESS=mix(0.77,0.98,drainage);
 		NORMAL=surface_normal(NORMAL,VERTEX,uv,pbr.rg*2.0-1.0,0.72*fade);
 	}
+	// Saturated low ground drains slower. The river above is unaffected.
+	float film=dampness*(0.92-0.27*drainage)*(0.7+0.30*pbr.a);
+	ALBEDO*=1.0-0.36*film;
+	ROUGHNESS=mix(ROUGHNESS,material<0.2 ? 0.29 : 0.48,film);
 	if (winter && material>=0.2 && material<0.7) {
 		// Wind-packed snow and matte powder; subtle grains, not glitter.
 		float drift=texture(soil,local_pos.xz*0.31).r;

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+uniform float dampness = 0.0;
 #include "shape.gdshaderinc"
 uniform sampler2D crowns : source_color, filter_linear_mipmap, repeat_disable;
 uniform bool winter;
@@ -50,4 +51,7 @@ void fragment() {
 	}
 	ROUGHNESS = 0.92;
 	}
+	ALBEDO *= 1.0-0.18*dampness;
+	ROUGHNESS -= dampness*0.31;
+	BACKLIGHT *= 1.0-0.12*dampness;
 }

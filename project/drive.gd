@@ -11,6 +11,7 @@ const Workshop = preload("garage/workshop.gd")
 const Studio = preload("garage/studio.gd")
 const DriveAudio = preload("audio/drive_audio.gd")
 const CrashFx = preload("driving/crash_fx.gd")
+const LensRain = preload("ui/lens_rain.gd")
 const CRASH_DURATION := 1.85
 var crash_fx := CrashFx.new()
 var crash_active := false
@@ -38,6 +39,8 @@ var road: Road
 var car := Coupe.new()
 var camera := Camera3D.new()
 var hud := Dashboard.new()
+var lens_rain := LensRain.new()
+var rain_quality := 1
 var stopped := false
 var camera_yaw := 0.0
 var camera_grade := 0.0
@@ -53,6 +56,7 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	default_aa = get_viewport().screen_space_aa
 	ledger.open(profile_path)
+	_load_rain_quality()
 	shop.route = ledger.route
 	road = Road.new(shop.route)
 	add_child(road)
@@ -64,7 +68,13 @@ func _ready() -> void:
 	add_child(studio)
 	add_child(sound)
 	add_child(crash_fx)
+	# Camera drops stay beneath the touch HUD and never consume input.
+	var lens_layer := CanvasLayer.new()
+	lens_layer.layer=0
+	add_child(lens_layer)
+	lens_layer.add_child(lens_rain)
 	var layer := CanvasLayer.new()
+	layer.layer=2
 	add_child(layer)
 	layer.add_child(hud)
 	layer.add_child(shop)
@@ -79,6 +89,8 @@ func _ready() -> void:
 	hud.garage.connect(enter_garage)
 	hud.finish.connect(finish_drive)
 	hud.fix_car.connect(repair)
+	hud.cycle_rain_quality.connect(_cycle_rain_quality)
+	hud.rain_quality=rain_quality
 	hud.ledger = ledger
 	enter_garage()
 	print_debug("NAREK_READY")
@@ -120,6 +132,35 @@ func _notification(what: int) -> void:
 			ledger.save()
 		get_tree().quit()
 
+
+func _load_rain_quality() -> void:
+	if profile_path.is_empty(): return
+	var config:=ConfigFile.new()
+	if config.load(profile_path+"settings.cfg")==OK:
+		var setting=config.get_value("visual","rain_quality",1)
+		if setting is int: rain_quality=clampi(setting,0,2)
+
+func _cycle_rain_quality() -> void:
+	rain_quality=(rain_quality+1)%3
+	hud.rain_quality=rain_quality
+	if OS.is_debug_build():
+		print("NAREK_WEATHER_QUALITY ",rain_quality)
+	hud.queue_redraw()
+	sound.ui("click")
+	if not in_garage:
+		_apply_weather()
+	if not profile_path.is_empty():
+		var config:=ConfigFile.new()
+		config.load(profile_path+"settings.cfg")
+		config.set_value("visual","rain_quality",rain_quality)
+		config.save(profile_path+"settings.cfg")
+
+func _apply_weather() -> void:
+	var state=motion.weather
+	road.apply_weather(state.cloud,state.rain,state.road_wetness,rain_quality,
+		state.snow,state.fog,state.scenery_wetness)
+	car.set_weather(state.body_wetness,state.cloud)
+	lens_rain.present(state.lens_wetness,state.clock,motion.speed,rain_quality)
 
 func pause_drive() -> void:
 	if in_garage or crash_active:
@@ -170,6 +211,8 @@ func enter_garage() -> void:
 	road.hide()
 	traffic.hide()
 	studio.show()
+	lens_rain.hide()
+	car.set_weather(0.0,0.0)
 	studio.camera.make_current()
 	studio.angle = -0.94
 	studio.lift = 0.0
@@ -232,6 +275,7 @@ func restart() -> void:
 	car.equip(ledger.installed,ledger.restoration,false)
 	traffic.reset(road.route)
 	motion = Motion.new(road.route)
+	road.weather_time=0.0
 	motion.configure(ledger.installed,ledger.restoration)
 	sound.new_drive(motion,ledger)
 	stopped = false
@@ -301,6 +345,7 @@ func _update_scene(dt: float, instant: bool) -> void:
 	if instant:
 		motion.snap_suspension()
 	var pos := Vector3(motion.x,motion.suspension.root_height,local_z)
+	_apply_weather()
 	road.weather_at(pos,motion.distance,dt)
 	car.position = pos
 	car.rotation = Vector3(atan(motion.grade),motion.heading,0.0)

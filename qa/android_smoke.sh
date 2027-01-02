@@ -37,7 +37,7 @@ adb shell wm density 200
 adb shell wm size 540x960
 pkg=com.countrzy.gameofnarek
 function wait_for_log() {
-  timeout "${2:-55}" bash -c 'until adb logcat -d -s godot:V | grep -F "$1"; do sleep 2; done' _ "$1"
+  timeout "${2:-55}" bash -c 'until adb logcat -d -s godot:V | grep -F "$1"; do sleep "$2"; done' _ "$1" "${3:-2}"
 }
 function read_state() {
   adb logcat -d -s godot:V | awk -v name="$1" 'index($0,name) {print $(NF-1), $NF}' | tail -1
@@ -85,7 +85,9 @@ if [[ -n "${PREVIOUS_APK:-}" ]]; then
   wait_for_log NAREK_SUMMARY
   legacy=$(read_state NAREK_SUMMARY)
   test "${legacy%% *}" -gt 0
-  echo "Legacy profile: $legacy"
+  echo "Legacy profile: $legacy" | tee build/upgrade.log
+  sleep 2
+  adb exec-out screencap -p > build/android-legacy-summary.png
   adb shell am force-stop "$pkg"
   adb logcat -c
 fi
@@ -96,7 +98,7 @@ wait_for_log NAREK_RENDERED 150
 wait_game_focus
 if [[ -n "${PREVIOUS_APK:-}" ]]; then
   test "$(read_state NAREK_PROFILE)" = "$legacy"
-  echo "UPGRADE_OK $legacy"
+  echo "UPGRADE_OK $legacy" | tee -a build/upgrade.log
 fi
 sleep 3
 wait_game_focus
@@ -172,6 +174,22 @@ adb shell input tap 521 492
 wait_for_log "NAREK_ROUTE_VISIBLE 2 blue" 150
 adb exec-out screencap -p > build/android-japan.png
 echo "ANDROID_ROUTES_OK"
+# Use the distributed APK's pause menu to cycle low -> full -> off -> low.
+wait_game_focus
+adb shell input tap 910 42
+sleep 2
+for quality in 2 0 1; do
+  adb shell input tap 845 40
+  wait_for_log "NAREK_WEATHER_QUALITY $quality"
+  sleep 1
+  adb exec-out screencap -p > "build/android-quality-$quality.png"
+done
+echo "ANDROID_WEATHER_QUALITY_OK"
+# Preserve the input evidence before the longer visual checks can rotate logcat.
+adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/game.log
+grep -F NAREK_MOVING build/game.log
+grep -F NAREK_STEERING build/game.log
+grep -F NAREK_BRAKING build/game.log
 # The actual game's input, rendering and persistence passed above.
 # A separate QA-only APK starts the same scene at a deterministic collision;
 # unlike a long uncontrolled drive it does not depend on emulator FPS or pacing.
@@ -188,9 +206,37 @@ wait_for_log NAREK_QA_CRASH_RESULT 90
 adb exec-out screencap -p > build/android-crash-result.png
 wait_for_log NAREK_QA_CRASH_OK 90
 echo "ANDROID_CRASH_OK"
+
+# The same isolated QA package now drives the real game through repeatable
+# weather states. Require screenshots even when the emulator lacks an encoder.
+function weather_frame() {
+  wait_for_log "NAREK_QA_WEATHER_${1^^}" 120
+  adb exec-out screencap -p > "build/android-weather-$1.png"
+  test -s "build/android-weather-$1.png"
+}
+function record_weather() {
+  local remote="/sdcard/narek-$1.mp4" clip="build/android-weather-$1"
+  if timeout 20 adb shell screenrecord --time-limit 10 --size 960x540 --bit-rate 4000000 "$remote" &&
+     timeout 15 adb pull "$remote" "$clip.part" &&
+     grep -aq moov "$clip.part" && grep -aq mdat "$clip.part"; then
+    mv "$clip.part" "$clip.mp4"
+  else
+    echo "::warning::Android screen recording unavailable for $1"
+  fi
+}
+weather_frame dry
+weather_frame rain
+wait_for_log NAREK_QA_WEATHER_RAIN_VIDEO 120 0.5
+record_weather rain &
+rain_pid=$!
+weather_frame winter
+wait_for_log NAREK_QA_WEATHER_WINTER_VIDEO 120 0.5
+record_weather winter &
+winter_pid=$!
+wait_for_log NAREK_QA_WEATHER_OK 120
+wait "$rain_pid"
+wait "$winter_pid"
+echo "ANDROID_WEATHER_OK"
 adb logcat -d | grep -iE 'godot|countrzy|AndroidRuntime|NAREK_' > build/android.log
 if adb logcat -d -b events | grep -E "am_anr.*com\.countrzy\.gameofnarek"; then exit 1; fi
-grep -F NAREK_MOVING build/android.log
-grep -F NAREK_STEERING build/android.log
-grep -F NAREK_BRAKING build/android.log
-if grep -E 'SCRIPT ERROR|SHADER ERROR|FATAL EXCEPTION|Parse Error|NAREK_QA_CRASH_FAIL' build/android.log; then exit 1; fi
+if grep -E 'SCRIPT ERROR|SHADER ERROR|FATAL EXCEPTION|Parse Error|NAREK_QA_CRASH_FAIL|NAREK_QA_WEATHER_FAIL' build/{game,android}.log; then exit 1; fi

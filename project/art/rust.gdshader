@@ -6,6 +6,8 @@ render_mode cull_disabled;
 uniform vec4 enamel : source_color = vec4(0.749,0.357,0.165,1.0);
 uniform float finish_level = 0.0;
 uniform bool indoor = false;
+uniform float wetness = 0.0;
+uniform float weather_cloud = 0.0;
 uniform sampler2D forest : source_color,filter_linear_mipmap,repeat_enable;
 uniform float travel;
 uniform sampler2D corrosion : filter_linear_mipmap,repeat_enable;
@@ -85,13 +87,23 @@ void fragment(){
 		float second=1.0-smoothstep(0.025,0.23,abs(dir.y-0.71));
 		EMISSION=(vec3(0.73,0.83,0.94)*softbox+vec3(0.64,0.51,0.35)*second*0.66)*coat*(0.31+0.69*fres);
 	} else {
-		vec3 scene=photo_reflection(dir,mix(2.8,0.8,polished));
+		// WEATHER-01 film follows the existing fine paint grain. Leave the oxide
+		// rough and retain the full polished clear coat at every moisture level.
+		float droplets=smoothstep(0.43,0.72,micro);
+		float film=wetness*(0.66+0.34*droplets)*(1.0-oxide)*(1.0-scratch);
+		ALBEDO*=1.0-wetness*(0.12+0.17*oxide);
+		ROUGHNESS=mix(ROUGHNESS,max(0.16,ROUGHNESS*0.68),film*0.72);
+		SPECULAR=mix(SPECULAR,0.57,film*0.55);
+		CLEARCOAT=mix(CLEARCOAT,1.0,0.10*film);
+		coat+=0.18*film;
+		vec3 scene=photo_reflection(dir,mix(2.8,0.8,polished)*(1.0-0.32*film));
 		if(route!=0) scene=mix(scene,reflected_landscape(dir,travel,forest),0.42);
 		else {
 			vec2 st=vec2(dir.x*1.42+dir.z*0.41+travel,clamp(1.04-dir.y,0.003,0.997));
 			float trees=texture(forest,st,1.8).a*smoothstep(0.08,0.55,abs(dir.x));
 			scene=mix(scene,vec3(0.034,0.055,0.034),trees*0.78);
 		}
+		scene=mix(scene,vec3(0.32,0.39,0.45)*(0.52+0.48*smoothstep(-0.12,0.6,dir.y)),weather_cloud*0.64);
 		EMISSION=scene*coat*(0.16+0.70*fres);
 	}
 }

@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 
 uniform bool winter;
+uniform float squall = 0.0;
 uniform float clock;
 uniform float travel;
 varying float opacity;
@@ -12,6 +13,9 @@ void vertex() {
 	float phase = s.a*6.2832;
 	float angle = clock*(1.0+s.b)+phase;
 	float drift = sin(angle)*0.37+sin(clock*0.48+phase);
+	// Vary gust amplitude, never multiply absolute time by intensity:
+	// otherwise a late squall teleports the entire field of flakes.
+	drift += squall*(1.15*sin(clock*0.67+s.g)+0.25*cos(angle*2.3));
 	float drop = (winter ? 1.5 : 0.78)*(0.74+0.53*s.a);
 	float z = mod(s.b*44.0+travel,44.0)-36.0;
 	vec3 centre = vec3((s.r-0.5)*50.0+drift,mod(s.g*16.0-clock*drop,16.0)-2.0,z);

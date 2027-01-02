@@ -3,21 +3,25 @@ extends RefCounted
 const Profile = preload("../world/profile.gd")
 const Catalog = preload("../garage/catalog.gd")
 const Suspension = preload("suspension.gd")
+const WeatherState = preload("weather_state.gd")
 const MAX_SPEED := 52.0
 const HALF_CAR := 1.03
 const SHIFTS := [0.0, 11.8, 21.7, 32.2, 42.8, 54.0]
 const PULL := [0.0, 7.25, 6.6, 5.65, 4.6, 3.65]
 const GRIP := 14.5
 const BRAKE_FORCE := 10.9
+const MAX_WINTER_SLIP := 0.065 # Additional rear slip angle, radians (~3.7 degrees).
 
 var path: Profile
 var suspension: Suspension
+var weather: WeatherState
 var x := 2.4
 var distance := 0.0
 var speed := 0.0
 var lateral := 0.0
 var steer := 0.0
 var heading := 0.0
+var winter_slip := 0.0
 var acceleration := 0.0
 var side_acceleration := 0.0
 var elapsed := 0.0
@@ -51,6 +55,7 @@ var speed_limit := MAX_SPEED
 func _init(route := Profile.ALPINE) -> void:
 	path = Profile.new(route)
 	suspension = Suspension.new(route)
+	weather = WeatherState.new(route)
 	if route==Profile.JAPAN:
 		x = -path.lane
 
@@ -88,14 +93,30 @@ func _powertrain(dt: float, gas: bool, brake: bool) -> void:
 	elif shift_time>0.0:
 		drive *= 0.18
 	var drag := 0.37+0.00105*speed*speed+0.7*(1.0-throttle)
-	var stopping := brake_pressure*BRAKE_FORCE*brake_gain*(1.0-0.24*shoulder)
+	var stopping := brake_pressure*BRAKE_FORCE*brake_gain*(1.0-0.24*shoulder)*weather.brake_scale()
 	if path.route==Profile.WINTER:
 		stopping *= 0.76
 	var gravel := shoulder*(0.8+0.21*speed)
 	speed = clampf(speed+dt*(drive-drag-stopping-gravel-9.81*grade),0.0,speed_limit)
 
 
+# Rear tyres on packed snow break away progressively under lateral load.
+# Apply the extra yaw to the chassis only. Feeding it back into the requested
+# direction of travel would amplify the slide while the driver unwinds.
+func _snow_response(dt: float, requested_side: float, counter: bool) -> void:
+	var demand := (requested_side-lateral)*signf(steer)
+	var load := smoothstep(0.6,3.4,demand)*smoothstep(0.15,0.75,absf(steer))
+	var looseness := (0.73+0.27*weather.snow)*smoothstep(8.0,24.0,speed)/tire_gain
+	var goal := -signf(steer)*MAX_WINTER_SLIP*load*looseness
+	var rate := 10.0 if absf(goal)>absf(winter_slip) else 5.5
+	if counter or rubbing:
+		goal = 0.0
+		rate = 18.0
+	winter_slip = lerpf(winter_slip,goal,1.0-exp(-dt*rate))
+
+
 func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
+	weather.advance(dt,distance,speed)
 	var t := path.locate(distance)
 	grade = Profile.slope(path.rise,t)
 	var slope := Profile.slope(path.bend,t)
@@ -108,17 +129,23 @@ func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
 	var ratio := speed/speed_limit
 	# The wheel winds up progressively. Small taps only trim the line at speed.
 	var winding := 4.8-1.55*ratio if turn!=0 else 6.6
+	var counter := turn*winter_slip>0.003
+	if counter:
+		winding = 7.2
 	steer = move_toward(steer,clampf(turn,-1,1),dt*winding)
 	var angle := lerpf(0.68,0.225,sqrt(ratio))*steer
 	var assist := atan(slope)*(0.62 if path.route==Profile.JAPAN else 0.42)*(1.0-absf(steer)*0.45)
 	var target := -(angle+assist)*minf(speed/2.2,1.0)
-	heading = lerpf(heading,target,1.0-exp(-dt*(12.0-3.4*ratio)))
+	heading = lerpf(heading-winter_slip,target,1.0-exp(-dt*(12.0-3.4*ratio)))
 	# Reserve part of the tyre grip for braking. The chassis can point into a
 	# corner before the velocity vector catches up, especially on gravel.
-	var grip := GRIP*tire_gain*(1.0-0.45*shoulder)*(1.0-0.29*brake_pressure)*(1.0-0.21*damage)
+	var grip := GRIP*tire_gain*(1.0-0.45*shoulder)*(1.0-0.29*brake_pressure)*(1.0-0.21*damage)*weather.grip_scale()
+	var requested_side := -sin(heading)*speed
 	if path.route==Profile.WINTER:
-		grip *= 0.78
-	lateral = move_toward(lateral,-sin(heading)*speed,grip*dt)
+		_snow_response(dt,requested_side,counter)
+		heading += winter_slip
+		grip *= 0.78-0.08*absf(winter_slip)/MAX_WINTER_SLIP
+	lateral = move_toward(lateral,requested_side,grip*dt)
 	lateral = clampf(lateral,-speed*0.69,speed*0.69)
 	var sideways := (side0+lateral)*0.5
 	var along := sqrt(maxf(0.0,forward_speed*forward_speed-sideways*sideways))
@@ -145,7 +172,9 @@ func advance(dt: float, turn: float, gas: bool, brake: bool) -> void:
 		rubbing = true
 		lateral -= impact*outward
 		speed = maxf(0.0,speed-impact*0.27)
-		heading = lerpf(heading,-atan(Profile.slope(path.bend,t)),1.0-exp(-18*dt))
+		var remaining := exp(-18*dt)
+		heading = lerpf(heading,-atan(Profile.slope(path.bend,t)),1.0-remaining)
+		winter_slip *= remaining
 	acceleration = lerpf(acceleration,clampf((speed-v0)/dt,-15,8),1.0-exp(-12*dt))
 	side_acceleration = lerpf(side_acceleration,clampf((lateral-side0)/dt,-grip,grip),1.0-exp(-16*dt))
 	_suspension(dt)

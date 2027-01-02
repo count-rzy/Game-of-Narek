@@ -8,6 +8,7 @@ var variant := 0
 var surfaces: Array[MeshInstance3D] = []
 var paint := ShaderMaterial.new()
 var ground := ShaderMaterial.new()
+var petals: ShaderMaterial
 var vegetation := ShaderMaterial.new()
 var forest_floor := ShaderMaterial.new()
 var reflections: ShaderMaterial
@@ -48,7 +49,7 @@ func _init(track := Profile.ALPINE, noise_map: Texture2D = null) -> void:
 	materials = [ground,paint,forest_floor,vegetation]
 	var finishes := [ground,paint,forest_floor,vegetation,vegetation]
 	if route==Profile.JAPAN:
-		var petals := ShaderMaterial.new()
+		petals = ShaderMaterial.new()
 		petals.shader = preload("sakura.gdshader")
 		petals.set_shader_parameter("flowers",preload("../art/terrain/sakura.png"))
 		materials.append(petals)
@@ -87,6 +88,14 @@ func _init(track := Profile.ALPINE, noise_map: Texture2D = null) -> void:
 	sign_label.visibility_range_end = 90
 	sign_label.visible = route!=Profile.JAPAN
 	add_child(sign_label)
+
+
+func set_dampness(amount: float) -> void:
+	paint.set_shader_parameter("dampness",amount)
+	forest_floor.set_shader_parameter("dampness",amount)
+	vegetation.set_shader_parameter("dampness",amount)
+	if petals:
+		petals.set_shader_parameter("dampness",amount)
 
 
 func place_lanterns(positions: PackedVector3Array) -> void:

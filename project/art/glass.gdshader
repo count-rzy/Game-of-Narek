@@ -8,6 +8,8 @@ uniform bool kx81=false;
 uniform sampler2D pines : source_color, filter_linear_mipmap, repeat_enable;
 uniform float travel;
 uniform bool indoor = false;
+uniform float wetness = 0.0;
+uniform float weather_cloud = 0.0;
 uniform float roof_height = 1.4;
 varying vec3 panel;
 void vertex() {
@@ -66,7 +68,27 @@ void fragment() {
 	}
 	if(kx81){
 		ALPHA=0.80+0.17*fresnel;
+		if(!indoor) {
+			ALBEDO=mix(ALBEDO,vec3(0.09,0.13,0.17)+ALBEDO*0.21,weather_cloud*0.32);
+		}
 		ALBEDO=ALBEDO*0.56;
+		if(!indoor && route!=1 && wetness>0.0) {
+			// Project along both sloping panes. Anchor beads to the car and fade
+			// subpixel highlights before they can shimmer in the chase camera.
+			vec2 grid=vec2(panel.x+panel.z*0.54,panel.y-0.50*abs(panel.z))*vec2(29.0,35.0);
+			vec2 pixel=fwidth(grid);
+			float footprint=max(pixel.x,pixel.y);
+			vec3 seed=fract(floor(grid).xyx*vec3(0.1031,0.11369,0.13787));
+			seed+=dot(seed,seed.yzx+19.19);
+			seed=fract((seed.xxy+seed.yzz)*seed.zyx);
+			vec2 g=(fract(grid)-mix(vec2(0.22),vec2(0.78),seed.xy))*vec2(1.0,0.76);
+			float radius=0.08+0.09*seed.z;
+			float blur=clamp(0.5*footprint,0.01,0.16);
+			float bead=1.0-smoothstep(radius-blur,radius+blur,length(g));
+			bead*=step(0.48,seed.z)*wetness*(1.0-smoothstep(0.38,0.85,footprint));
+			ALBEDO+=vec3(0.23,0.31,0.36)*bead*(0.18+0.34*smoothstep(-radius,radius,g.y));
+			ALPHA=mix(ALPHA,1.0,wetness*0.16+bead*0.36);
+		}
 	}
 	if (!kx81 && panel.z>0.66 && abs(panel.x)<0.67 && roof_height<1.45) {
 		float heater = smoothstep(0.94,1.0,cos(panel.z*56.0))*(1.0-smoothstep(0.004,0.014,abs(dFdx(panel.x))));

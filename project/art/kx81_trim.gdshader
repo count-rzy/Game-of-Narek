@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "dent.gdshaderinc"
+uniform float wetness=0.0;
 uniform vec4 base_color : source_color = vec4(0.04,0.05,0.06,1.0);
 uniform float metallic=0.0;
 uniform float roughness=0.4;
@@ -28,7 +29,11 @@ void fragment(){
 	SPECULAR=specular;
 	CLEARCOAT=coat*(1.0-scuff);
 	CLEARCOAT_ROUGHNESS=coat_roughness;
-	if(optical_role!=0){
+	if(optical_role==0){
+		ALBEDO*=1.0-0.12*wetness*(1.0-metallic);
+		ROUGHNESS*=1.0-0.27*wetness;
+		CLEARCOAT=mix(CLEARCOAT,1.0,0.10*wetness*(1.0-scuff));
+	} else {
 		vec3 tint=vec3(1.0,0.02,0.045);
 		float amount=0.72+braking*2.8;
 		if(optical_role==1) {

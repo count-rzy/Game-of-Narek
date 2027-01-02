@@ -23,6 +23,20 @@ var path: Profile
 var weather: MultiMeshInstance3D
 var particles: ShaderMaterial
 var weather_time := 0.0
+var rain_field: MultiMeshInstance3D
+var rain_material: ShaderMaterial
+var weather_sky: ShaderMaterial
+var weather_environment: Environment
+var weather_sun: DirectionalLight3D
+var weather_rays: ShaderMaterial
+var sky_base := {}
+var cloud_applied := -1.0
+var wet_applied := -1.0
+var rain_applied := -1.0
+var snow_applied := -1.0
+var fog_applied := -1.0
+var scenery_applied := -1.0
+var quality_applied := -1
 var clouds_texture: ImageTexture
 var lanterns: Array[PackedVector3Array] = []
 var lights: Array[OmniLight3D] = []
@@ -41,6 +55,8 @@ func _ready() -> void:
 	_ridges()
 	if route!=Profile.ALPINE:
 		_falling_particles()
+	if route!=Profile.WINTER:
+		_rainfall()
 	for variant in VARIANTS:
 		templates.append(_template(variant))
 	if route==Profile.JAPAN:
@@ -57,6 +73,7 @@ func _ready() -> void:
 		add_child(slot)
 		slots.append(slot)
 	follow(0.0)
+	apply_weather(0.0,0.0,0.0,2)
 
 
 func follow(distance: float) -> float:
@@ -193,6 +210,16 @@ func _sky() -> void:
 		sun.rotation_degrees = Vector3(-8.65,174.55,0)
 	add_child(sun)
 	gradient.set_shader_parameter("solar_dir",sun.basis.z.normalized())
+	weather_sky=gradient
+	weather_environment=env
+	weather_sun=sun
+	sky_base={
+		"ambient":env.ambient_light_energy,"sun":sun.light_energy,"sun_specular":sun.light_specular,
+		"sun_color":sun.light_color,"fog_color":env.fog_light_color,
+		"fog_density":env.fog_density,"fog_energy":env.fog_light_energy,
+		"scatter":env.fog_sun_scatter,"exposure":env.tonemap_exposure,
+		"glow":env.glow_intensity,"ambient_color":env.ambient_light_color
+	}
 	if route!=Profile.ALPINE and RenderingServer.get_current_rendering_method()!="gl_compatibility":
 		var air := MeshInstance3D.new()
 		var veil := QuadMesh.new()
@@ -204,6 +231,7 @@ func _sky() -> void:
 		rays.shader = preload("sunlight.gdshader")
 		rays.set_shader_parameter("sun_direction",sun.basis.z)
 		rays.set_shader_parameter("winter",route==Profile.WINTER)
+		weather_rays=rays
 		rays.render_priority = 10
 		air.material_override = rays
 		add_child(air)
@@ -346,13 +374,106 @@ func _falling_particles() -> void:
 	add_child(weather)
 
 
-func weather_at(pos: Vector3, distance: float, dt: float) -> void:
-	if not weather:
-		return
-	weather.position = pos
-	weather_time += dt
-	particles.set_shader_parameter("clock",weather_time)
-	particles.set_shader_parameter("travel",fmod(distance,44.0))
+func _rainfall() -> void:
+	# One reusable billboard batch; no sprites/nodes allocated while driving.
+	var random := RandomNumberGenerator.new()
+	random.seed=8124+route*47
+	var field := MultiMesh.new()
+	field.transform_format=MultiMesh.TRANSFORM_3D
+	field.use_custom_data=true
+	field.mesh=QuadMesh.new()
+	field.instance_count=650
+	for i in field.instance_count:
+		field.set_instance_transform(i,Transform3D.IDENTITY)
+		field.set_instance_custom_data(i,Color(random.randf(),random.randf(),random.randf(),random.randf()))
+	field.visible_instance_count=0
+	rain_material=ShaderMaterial.new()
+	rain_material.shader=preload("rain.gdshader")
+	rain_field=MultiMeshInstance3D.new()
+	rain_field.multimesh=field
+	rain_field.material_override=rain_material
+	rain_field.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rain_field.custom_aabb=AABB(Vector3(-17,-3,-27),Vector3(34,16,36))
+	rain_field.hide()
+	add_child(rain_field)
+
+
+func apply_weather(cloud: float,rain: float,wetness: float,quality: int,
+		snow := 0.32,fog := 0.0,scenery := 0.0) -> void:
+	# The simulation owns the continuous values. Throttle small uniform
+	# changes, especially sky radiance rebuilds; never let quality alter weather.
+	cloud=clampf(cloud,0.0,1.0)
+	rain=0.0 if route==Profile.WINTER else clampf(rain,0.0,1.0)
+	wetness=clampf(wetness,0.0,1.0)
+	quality=clampi(quality,0,2)
+	var cloud_changed := _changed(cloud,cloud_applied,0.025)
+	if cloud_changed:
+		cloud_applied=cloud
+		if weather_sky:
+			weather_sky.set_shader_parameter("overcast",cloud)
+			weather_environment.ambient_light_energy=lerpf(sky_base.ambient,sky_base.ambient+0.15,cloud)
+			weather_environment.ambient_light_color=sky_base.ambient_color.lerp(Color("9baec3"),cloud*0.60)
+			weather_environment.tonemap_exposure=lerpf(sky_base.exposure,sky_base.exposure*0.88,cloud)
+			weather_environment.fog_light_color=sky_base.fog_color.lerp(Color("8093a7"),cloud*0.80)
+			weather_environment.fog_light_energy=lerpf(sky_base.fog_energy,0.72,cloud)
+			weather_environment.fog_sun_scatter=lerpf(sky_base.scatter,0.008,cloud)
+			weather_environment.glow_intensity=lerpf(sky_base.glow,sky_base.glow*0.44,cloud)
+			weather_sun.light_energy=lerpf(sky_base.sun,sky_base.sun*0.24,cloud)
+			weather_sun.light_specular=lerpf(sky_base.sun_specular,sky_base.sun_specular*0.055,cloud)
+			weather_sun.light_color=sky_base.sun_color.lerp(Color("aec6df"),cloud*0.77)
+			if weather_rays: weather_rays.set_shader_parameter("overcast",cloud)
+		for slot in slots:
+			slot.ground.set_shader_parameter("weather_cloud",cloud)
+	fog=clampf(fog,0.0,1.0)
+	if cloud_changed or _changed(fog,fog_applied,0.01):
+		fog_applied=fog
+		# A separate bank of fog crosses the route after peak rainfall.
+		# Limit extinction to keep traffic visible at braking distance.
+		var density := lerpf(sky_base.fog_density,0.0047 if route==Profile.WINTER else 0.0064,cloud)
+		weather_environment.fog_density=lerpf(density,0.0115,fog)
+		weather_environment.fog_sky_affect=lerpf(0.02,0.48,fog)
+	scenery=0.0 if route==Profile.WINTER else clampf(scenery,0.0,1.0)
+	if _changed(scenery,scenery_applied,0.02):
+		scenery_applied=scenery
+		for slot in slots:
+			slot.set_dampness(scenery)
+	if _changed(wetness,wet_applied,0.015):
+		wet_applied=wetness
+		for slot in slots:
+			slot.ground.set_shader_parameter("weather_wetness",wetness)
+			if slot.reflections: slot.reflections.set_shader_parameter("weather_wetness",wetness)
+	if route==Profile.WINTER:
+		snow=clampf(snow,0.0,1.0)
+		if quality!=quality_applied or _changed(snow,snow_applied,0.01):
+			snow_applied=snow
+			var flakes := 0 if quality==0 else (1400 if quality==1 else weather.multimesh.instance_count)
+			weather.multimesh.visible_instance_count=roundi(flakes*snow)
+			weather.visible=weather.multimesh.visible_instance_count>0
+			particles.set_shader_parameter("squall",snow)
+	elif rain_field and (_changed(rain,rain_applied,0.015) or quality!=quality_applied):
+		var budget := 0 if quality==0 else (220 if quality==1 else 650)
+		rain_field.multimesh.visible_instance_count=roundi(budget*rain)
+		rain_field.visible=rain_field.multimesh.visible_instance_count>0
+		rain_material.set_shader_parameter("strength",rain)
+		rain_applied=rain
+	quality_applied=quality
+
+
+static func _changed(value: float,prev: float,threshold: float) -> bool:
+	# Flush exact endpoints, even after a slow fade below the threshold.
+	return absf(value-prev)>=threshold or ((value==0.0 or value==1.0) and value!=prev)
+
+
+func weather_at(pos: Vector3,distance: float,dt: float)->void:
+	weather_time+=dt
+	if weather and weather.visible:
+		weather.position=pos
+		particles.set_shader_parameter("clock",weather_time)
+		particles.set_shader_parameter("travel",fmod(distance,44.0))
+	if rain_field and rain_field.visible:
+		rain_field.position=pos
+		rain_material.set_shader_parameter("clock",weather_time)
+		rain_material.set_shader_parameter("travel",fmod(distance,32.0))
 
 
 func _template(variant: int) -> Array:

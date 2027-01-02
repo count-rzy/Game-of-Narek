@@ -26,6 +26,9 @@ var aero := MeshInstance3D.new()
 var kits := {}
 var fit_material := MeshBatch.paint(0.26,0.76)
 var aero_finish: ShaderMaterial
+var _wet_trim: Array[ShaderMaterial] = []
+var _body_water := -1.0
+var _cloud := -1.0
 
 func _ready() -> void:
 	add_child(shell)
@@ -112,6 +115,7 @@ func _ready() -> void:
 	aero_finish.set_shader_parameter("roughness",0.44)
 	aero_finish.set_shader_parameter("metallic",0.23)
 	aero.material_override=aero_finish
+	_wet_trim.append(aero_finish)
 	var shade := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(2.76,5.5)
@@ -134,13 +138,31 @@ func _coat(original: StandardMaterial3D, optical: int) -> ShaderMaterial:
 		m.set_shader_parameter("coat",original.clearcoat if original.clearcoat_enabled else 0.0)
 		m.set_shader_parameter("coat_roughness",original.clearcoat_roughness)
 		m.set_shader_parameter("optical_role",optical)
+	# Moisture coats the lamp cover, leaving the LEDs and projector underneath dry.
+	if optical==4 or (optical==0 and original.resource_name!="Projector_Optic"):
+		_wet_trim.append(m)
 	return m
 
 func set_route(route: int) -> void:
 	for material in [rust,glass]: material.set_shader_parameter("route",route)
 	# Bound sky textures for the clear-coat body and glazing, not every small part.
 
+func set_weather(wetness: float, cloud: float) -> void:
+	var water := clampf(wetness,0.0,1.0)
+	var cover := clampf(cloud,0.0,1.0)
+	if water!=_body_water:
+		_body_water=water
+		rust.set_shader_parameter("wetness",water)
+		glass.set_shader_parameter("wetness",water)
+		for material in _wet_trim:
+			material.set_shader_parameter("wetness",water)
+	if cover!=_cloud:
+		_cloud=cover
+		rust.set_shader_parameter("weather_cloud",cover)
+		glass.set_shader_parameter("weather_cloud",cover)
+
 func equip(fit: Dictionary, stage: int, indoor: bool) -> void:
+	if indoor: set_weather(0.0,0.0)
 	var lamp: int = Catalog.value(fit,"lights")
 	rust.set_shader_parameter("enamel",Catalog.value(fit,"paint"))
 	rust.set_shader_parameter("finish_level",float(stage))
